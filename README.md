@@ -1,61 +1,98 @@
-# 蓝莓同步 · ErSync
+<p align="center">
+  <img src="android/Resources/drawable/berry.png" width="68" alt="">
+</p>
 
-在 Windows 和 Android 之间同步指定文件，互传剪贴板、图片和文件。两端在局域网内直接连接，无需注册账号或部署服务器。
+<h1 align="center">蓝莓同步 · ErSync</h1>
 
-[下载最新版](https://github.com/Interves/er-sync/releases/latest) · [使用说明](使用说明.txt) · [构建与测试](docs/BUILD.md) · [反馈问题](https://github.com/Interves/er-sync/issues)
+<p align="center">
+  <strong>电脑复制，手机粘贴。照片随手发，笔记两端接着写。</strong><br>
+  Windows 和 Android 在局域网内直连，无需注册账号或自建服务器。
+</p>
 
-![Windows 上的文件列表、分类和同步状态](docs/images/windows.png)
+<p align="center">
+  <a href="https://github.com/Interves/er-sync/releases/download/v2.6.1/ErSync-Windows.zip"><img src="docs/images/windows-download.svg" width="148" alt="下载 Windows 2.6.1 压缩包"></a>
+  <a href="https://github.com/Interves/er-sync/releases/download/v2.6.3/ErSync-Android-arm64.apk"><img src="docs/images/android-download.svg" width="148" alt="下载 Android 2.6.3 安装包"></a>
+</p>
 
-## 先选一种用法
+<p align="center">
+  简体中文 · <a href="README.en.md"><strong>English</strong></a> · <a href="https://github.com/Interves/er-sync/releases">所有版本</a> · <a href="使用说明.txt">使用说明</a> · <a href="https://github.com/Interves/er-sync/issues">反馈问题</a>
+</p>
 
-| 想做什么 | 怎么做 |
+![蓝莓同步演示。把露营清单拖到快传栏，从剪贴板多选两张图，再把集合时间发到手机上复制。](docs/images/ersync-zh.gif)
+
+> **只发一次，拖到「快传」那一行。** 想双向同步文件，就拖到下方的同步列表。演示使用示例数据和安卓模拟器。
+
+## 第一次连接
+
+1. **安装两端。** 电脑下载 [Windows 2.6.1](https://github.com/Interves/er-sync/releases/download/v2.6.1/ErSync-Windows.zip)，完整解压后运行 `ErSync.exe`，需要 .NET Framework 4.8。手机下载 [Android 2.6.3](https://github.com/Interves/er-sync/releases/download/v2.6.3/ErSync-Android-arm64.apk)，需要 Android 8.0 及以上的 ARM64 设备。两端版本独立更新。
+2. **扫码配对。** 让两端接入同一个可信局域网。电脑点「连接设备 → 连接同步手机」，手机点「扫码配对」。二维码 5 分钟内有效，只能使用一次。没有相机时可以输入配对码。
+3. **试发一段文字。** 电脑复制一句话，点「发送剪贴板」预览，核对设备和勾选项后再点原按钮。手机点「复制文字」，就可以粘贴到其他应用了。
+
+只需要收发文件和剪贴板？两端选「添加互传设备」即可。比如手机已和家用电脑同步，还可以单独配对办公电脑，办公电脑看不到家里的同步列表。
+
+## 选最顺手的用法
+
+| 想做什么 | 怎么操作 |
 | --- | --- |
-| 在电脑和手机上接着编辑同一份笔记 | 添加文件，另一端选择下载或绑定已有文件。两端的文件名和目录可以不同。 |
-| 把几段文字和截图一起发给手机 | 点「发送剪贴板」，勾选后再点原按钮。文字按勾选顺序换行合并，图片通过快传发送。 |
-| 把手机照片粘贴到电脑上的聊天框 | 手机点「相册快传」，电脑为这台手机开启自动接收和自动复制图片。 |
-| 临时发一个文件或文件夹 | 拖到电脑的快传工具栏、浮标或托盘图标。文件夹打包成 ZIP，快传不会建立同步绑定。 |
-| 家用电脑和办公电脑分别收文件 | 分别配对，给每台设备设置备注、默认接收目录和自动接收偏好。离线时不会改投其他设备。 |
+| 把几句话和两张截图一起发出去 | 在电脑按 `Win + V` 开启剪贴板历史。打开「发送剪贴板」多选，文字按勾选顺序换行合并，图片作为一批快传。按 `Esc` 取消。 |
+| 在电脑聊天框里粘贴手机照片 | 在电脑的「更多 → 自动接收设置」里为这部手机开启「自动接收快传」和「自动复制收到的图片」。手机点「相册快传」选图，电脑收到后按 `Ctrl + V`。多图默认复制最后一张。 |
+| 给另一台电脑临时发文件夹 | 选好设备后把文件夹拖到快传栏，或悬停在快传浮标上临时选设备。文件夹会打成 ZIP，接收时遇到同名文件会另存。 |
+| 两端接着写同一份笔记 | 将文件加入同步列表。另一端点「下载 / 绑定」，下载副本或绑定已有文件。两边可以用不同的文件名和目录。 |
+| 找回刚收到的图片或链接 | 点「发送剪贴板 → 收到」预览图片、复制文字。打开链接前可以核对域名和完整网址。普通文件在「快传历史」里查找和定位。 |
 
-## 安装和配对
+<details>
+<summary>查看静态截图 · 电脑和手机</summary>
 
-1. 下载 [Windows 压缩包](https://github.com/Interves/er-sync/releases/download/v2.6.1/ErSync-Windows.zip) 和 [Android 安装包](https://github.com/Interves/er-sync/releases/download/v2.6.3/ErSync-Android-arm64.apk)。电脑需要 .NET Framework 4.8，手机需要 Android 8.0 及以上、ARM64 处理器。
-2. 完整解压 Windows 压缩包，启动 `ErSync.exe`。手机安装 APK。升级时从托盘退出旧版，手机直接覆盖安装。
-3. 接入同一个可信局域网。文件同步选「连接同步手机」，用手机扫码。只需要临时互传时选「添加互传设备」。
-4. 先拿一份测试文件试用。文件同步默认手动执行。开启自动同步后，双端同时修改仍需手动处理冲突。TXT 文件可逐处对比。
+![Windows 文件列表、分类与同步状态](docs/images/windows.png)
 
-## 在手机上打开 APK
-
-从安卓版 2.6.2 起，可以在快传详情或历史记录中点「安装应用」。首次使用时，在系统设置中允许蓝莓同步安装未知应用，返回后由系统显示安装确认页。接收文件不会自动发起安装。请仅安装可信来源的 APK。
-
-从 2.6.1 或更早版本升级时，请先用手机文件管理器打开新版 APK，覆盖安装即可。
-
-## 剪贴板与快传
-
-<p>
-  <img src="docs/images/windows-clipboard.png" alt="电脑端多选剪贴板文字和图片" width="47%">
-  <img src="docs/images/windows-quick.png" alt="电脑端快传面板与最近记录" width="47%">
+<p align="center">
+  <img src="docs/images/windows-clipboard.png" width="58%" alt="Windows 剪贴板多选">
+  <img src="docs/images/windows-quick.png" width="37%" alt="Windows 快传面板和最近记录">
+</p>
+<p align="center">
+  <img src="docs/images/android.png" width="35%" alt="安卓文件列表">
+  <img src="docs/images/android-quick.png" width="35%" alt="安卓快传接收确认">
 </p>
 
-<p>
-  <img src="docs/images/android.png" alt="安卓端文件列表" width="33%">
-  <img src="docs/images/android-quick.png" alt="安卓端文件快传和接收确认" width="33%">
-</p>
+</details>
 
-点首页「发送剪贴板」，在同一个面板切换「发送」和「收到」。收到的图片可以直接预览和复制，文字和网址保留 5 分钟，打开链接前会显示目标地址。上图使用示例文件和模拟设备。
+## 哪些内容会自动传输？
 
-- **Windows** 可按 `Win + V` 开启系统剪贴板历史。预览时点原按钮或底部按钮发送，按 `Esc` 取消。通过剪贴板发送的 BMP 会转为 PNG，普通文件快传保留原文件。
-- **Android** 每次切回发送页时自动添加最新一次复制的内容，保留原有勾选。可选开启「回到首页也自动添加」。预览只在内存中保留 5 分钟。自动添加会跳过标记为敏感的内容，不在后台轮询。
+- **剪贴板由你点发送。** 安卓切回发送页时会追加最新复制的一项，也可选择「回到首页也自动添加」。自动添加会跳过系统标记为敏感的内容。预览保存在内存里 5 分钟，应用不会在后台轮询剪贴板。Windows 从剪贴板发送的 BMP 会转为 PNG。
+- **快传默认要接收方确认。** 自动接收、自动复制按设备开启，默认关闭。自动复制会替换当前剪贴板。收到的文字保留 5 分钟，图片默认缓存 7 天，重要图片请及时另存。快传历史仅存本机，最多 500 条。
+- **文件同步默认手动。** 一对 Windows 和 Android 设备可以同步多个单独选定的文件，不支持整目录镜像。开启自动同步后，两边都改过的文件仍要手动处理冲突，可以对比 TXT 内容或保留两个版本。解除配对默认保留本机文件、列表和备份。
 
-## 使用边界
+## 常见问题
 
-- **同步**按单个文件进行，限一台 Windows 电脑与一部 Android 手机。解绑默认保留本机文件、列表和备份。
-- **快传**支持多台设备。两端均为 2.4 或更新版本且保持运行时，中断的快传可在重连后继续。重启应用后需重新发送。
-- **自动接收和自动复制**按设备设置，默认关闭。收到的图片默认缓存 7 天，可另存。快传历史仅保存在本机，最多 500 条。电脑端[命令行快传](desktop/README.md)可由同一登录会话中的本机工具调用。
-- **Android 后台接收**需要开启后台运行并允许通知。想平时不留图标，可点「更多 → 后台运行 → 隐藏常驻图标」，在系统设置里只关闭「后台运行」通知类别。保留「快传接收完成」和「待处理请求」。可单独关闭快传完成提醒的声音和振动。状态栏图标的数量和样式由手机系统决定。
-- **局域网连接**需要两端能通过 IPv4 互访。同步使用 TCP/UDP 38769，互传使用 TCP/UDP 38770。只需允许可信局域网内的通信。
+<details>
+<summary>设备连不上，或传输中途断开怎么办？</summary>
+
+两端需要能通过局域网 IPv4 互访。检查访客网络隔离和防火墙，仅在可信网络允许 TCP/UDP 38769（文件同步）和 38770（多设备互传）。无需配置公网端口转发。
+
+两端均为 2.4 或以上且应用保持运行时，中断的快传可以在重连后继续。重启应用后需重新发送。普通同步按整个文件传输。
+
+</details>
+
+<details>
+<summary>手机锁屏后怎么收文件？可以只在收到文件时提示吗？</summary>
+
+打开「更多 → 后台运行」，允许应用发送通知。想平时不留图标，点「隐藏常驻图标」，在系统里只关闭「后台运行」通知类别。保留总通知、「快传接收完成」和「待处理请求」。可单独关闭收件提醒的声音和振动。状态栏图标显示和后台省电策略因手机系统而异。
+
+</details>
+
+<details>
+<summary>如何升级？从快传历史打开 APK 时提示没有权限怎么办？</summary>
+
+电脑升级前从托盘退出旧版。手机直接覆盖安装，卸载会清除应用内记录和备份。
+
+安卓 2.6.2 起，可以在快传详情或历史记录里点「安装应用」，首次使用按提示授权，返回后由系统显示安装确认页。仅接收文件不会发起安装。更早版本请用手机文件管理器打开新版 APK。只安装来源可信的文件。
+
+</details>
 
 ## 参与开发
 
-参阅[构建与测试](docs/BUILD.md)和[内部接口](api.md)。反馈问题请附上两端版本、系统版本、复现步骤和预期结果。分享截图前请遮住配对码、设备地址、文件路径和剪贴板内容。
+[构建和测试](docs/BUILD.md) · [内部接口](api.md) · [Windows 命令行快传](desktop/README.md) · [提交问题](https://github.com/Interves/er-sync/issues)
+
+反馈问题时请附两端版本、操作系统、复现步骤和预期结果。分享截图前请遮住配对码、设备地址、私人路径和剪贴板内容。
 
 项目采用 [MIT 许可证](LICENSE)。二维码功能使用 [ZXing.Net](https://github.com/micjahn/ZXing.Net)，第三方许可见 [ZXing.Net.txt](ZXing.Net.txt)。
