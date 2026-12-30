@@ -143,7 +143,7 @@ public sealed partial class MainActivity
         Option(panel, dialog, "移到分组", () => GroupRows([row]));
         if (row.LocalBound)
         {
-            if (!row.LocalMissing) Option(panel, dialog, "打开手机文件", () => OpenFile(row));
+            if (!row.LocalMissing) Option(panel, dialog, IsApk(row.LocalPath) ? "安装应用" : "打开手机文件", () => OpenFile(row));
             Option(panel, dialog, "手机备份与恢复", () => Backups(row));
             if ((row.LocalMissing || row.Status == Status.Error) && !(row.LocalMissing && row.RemoteMissing))
                 Option(panel, dialog, "重新绑定手机文件", () => Bind(row));
@@ -156,6 +156,7 @@ public sealed partial class MainActivity
 
     void OpenFile(Row row)
     {
+        if (IsApk(row.LocalPath)) { OpenApk(row.LocalPath); return; }
         try
         {
             using var document = Android.Net.Uri.Parse(row.LocalPath)!;

@@ -65,6 +65,13 @@ public sealed partial class MainActivity
         base.OnPostResume();
         quickResumed = true;
         if (stopped || loop == null || IsFinishing) return;
+        if (pendingApk is { } apk)
+        {
+            pendingApk = null;
+            clipReturnPending = false;
+            OpenApk(apk, afterSettings: true);
+            return;
+        }
         CheckClipReturn();
         refreshNotificationSettings?.Invoke();
         if (receiptNotice != null) { OpenReceipt(); return; }
@@ -333,6 +340,7 @@ public sealed partial class MainActivity
                         if (job.Id == session.ImageJob && session.ImageIssue is string issue) Put(card, Text(issue, 13, Red), top: 8);
                         string[] saved = job.Files.Where(f => f.Delivered && f.LocalPath != "").Select(f => f.LocalPath).ToArray();
                         ReceivedImageButtons(card, saved);
+                        InstallButton(card, saved);
                         LocateButtons(card, saved);
                     }
                     return;

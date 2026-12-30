@@ -91,7 +91,7 @@ internal sealed class QuickReceipts(Context app, MobileSession session)
                 if(OperatingSystem.IsAndroidVersionAtLeast(31)) action.SetAuthenticationRequired(true);
                 builder.AddAction(action.Build());
             }
-            if(job.Files.Length==1) Button("打开文件",QuickNotifications.Operation.Open);
+            if(job.Files.Length==1) Button(MainActivity.IsApk(files[0].LocalPath) ? "安装应用" : "打开文件",QuickNotifications.Operation.Open);
             else Button("查看文件",QuickNotifications.Operation.Review);
             if(!CachedImages.Is(files[0].LocalPath)) Button("定位文件",QuickNotifications.Operation.Locate);
             using var notice=builder.Build();

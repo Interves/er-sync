@@ -18,10 +18,16 @@
 
 ## 安装和配对
 
-1. 到 [Releases](https://github.com/Interves/er-sync/releases/latest) 下载 Windows 压缩包和 Android 安装包。电脑需要 .NET Framework 4.8，手机需要 Android 8.0 及以上、ARM64 处理器。
+1. 下载 [Windows 压缩包](https://github.com/Interves/er-sync/releases/download/v2.6.1/ErSync-Windows.zip) 和 [Android 安装包](https://github.com/Interves/er-sync/releases/download/v2.6.2/ErSync-Android-arm64.apk)。电脑需要 .NET Framework 4.8，手机需要 Android 8.0 及以上、ARM64 处理器。
 2. 完整解压 Windows 压缩包，启动 `ErSync.exe`。手机安装 APK。升级时从托盘退出旧版，手机直接覆盖安装。
 3. 接入同一个可信局域网。文件同步选「连接同步手机」，用手机扫码。只需要临时互传时选「添加互传设备」。
 4. 先拿一份测试文件试用。文件同步默认手动执行。开启自动同步后，双端同时修改仍需手动处理冲突。TXT 文件可逐处对比。
+
+## 在手机上打开 APK
+
+从安卓版 2.6.2 起，可以在快传详情或历史记录中点「安装应用」。首次使用时，在系统设置中允许蓝莓同步安装未知应用，返回后由系统显示安装确认页。接收文件不会自动发起安装。请仅安装可信来源的 APK。
+
+从 2.6.1 或更早版本升级时，请先用手机文件管理器打开新版 APK，覆盖安装即可。
 
 ## 剪贴板与快传
 

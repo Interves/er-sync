@@ -53,6 +53,7 @@ public sealed partial class MainActivity : Activity
     protected override void OnNewIntent(Intent? intent)
     {
         base.OnNewIntent(intent);
+        pendingApk = null;
         if (!stopped && !ReceiveQuickNotice(intent)) ReceiveShare(intent, initial: false);
     }
 

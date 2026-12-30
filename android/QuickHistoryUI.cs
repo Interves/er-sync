@@ -126,14 +126,15 @@ public sealed partial class MainActivity
                 return;
             }
             if (item.Incoming) ReceivedImageButtons(panel, [path]);
-            Option(panel, detail, "打开文件", () => OpenFile(new Row { LocalPath = path, LocalBound = true }));
+            bool install = IsApk(path);
+            Option(panel, detail, install ? "安装应用" : "打开文件", () => OpenFile(new Row { LocalPath = path, LocalBound = true }), primary: install);
             if (item.Incoming) LocateButtons(panel, [path]);
             else if(!CachedImages.Is(path)) Option(panel, detail, "打开所在文件夹", () => LocateFile(path, false));
             Option(panel, detail, item.Incoming ? "发送到当前设备" : "重新发送", () =>
             {
                 closeList();
                 ConfirmQuick([item.Name], () => engine.Quick.SendAsync([path]));
-            }, true);
+            }, primary: !install);
             Put(panel, Text("再次发送使用文件的当前版本，不建立绑定。", 13, Sub), top: 10);
         }
         catch (Exception) { Put(panel, Text("原文件位置不可用。", 14, Red), top: 10); }
