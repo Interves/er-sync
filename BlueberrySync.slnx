@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="desktop/Berry.csproj" />
+  <Project Path="android/Berry.Android.csproj" />
+  <Project Path="tests/SyncChecks.csproj" />
+</Solution>

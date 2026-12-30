@@ -1,0 +1,12 @@
+<resources>
+  <style name="BerryTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:windowBackground">#F4F6FB</item>
+    <item name="android:colorAccent">#365BD9</item>
+    <item name="android:colorPrimary">#365BD9</item>
+    <item name="android:statusBarColor">#F4F6FB</item>
+    <item name="android:navigationBarColor">#FFFFFF</item>
+    <item name="android:windowLightStatusBar">true</item>
+    <item name="android:windowLightNavigationBar">true</item>
+    <item name="android:fontFamily">sans</item>
+  </style>
+</resources>
