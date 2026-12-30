@@ -156,14 +156,24 @@ internal sealed partial class MobileSession
                 if (!ok) ImageIssue = "部分图片未能另存到相册，原文件已接收";
                 if (write && revision == copyRevision && For(id).Images)
                 {
-                    using var uri = store.Authorized(item.LocalPath, false);
-                    Clipboard.PrimaryClip = ClipData.NewUri(application.ContentResolver!, "蓝莓同步", uri);
-                    ManualCopy();
-                    if (!OperatingSystem.IsAndroidVersionAtLeast(33)) Feedback(DeviceLabel(id)+" · 图片已复制",false,id);
+                    try
+                    {
+                        using var uri = store.Authorized(item.LocalPath, false);
+                        Clipboard.PrimaryClip = ClipData.NewUri(application.ContentResolver!, "蓝莓同步", uri);
+                        ManualCopy();
+                        if (!OperatingSystem.IsAndroidVersionAtLeast(33)) Feedback(DeviceLabel(id)+" · 图片已复制",false,id);
+                    }
+                    catch(Exception)
+                    {
+                        ImageIssue=ok ? "图片已接收，自动复制失败。可在「剪贴板 → 收到」手动复制。" :
+                            "图片已接收，未能自动复制或保存到相册。";
+                    }
                 }
             }
             catch (OperationCanceledException) { throw; }
-            catch (Exception) { ImageIssue = "图片自动处理未完成，原文件已接收，可在快传历史中查看"; }
+            catch (InvalidDataException ex) { ImageIssue = "原图已接收。"+ex.Message; }
+            catch (UnauthorizedAccessException) { ImageIssue = "原图已接收，请检查图片读取权限。"; }
+            catch (Exception) { ImageIssue = "原图已接收，无法读取或校验。请在「剪贴板 → 收到」查看。"; }
             finally { exportingImage = false; }
         }
         if (ImageIssue != null) Feedback(ImageIssue, true);

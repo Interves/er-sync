@@ -16,7 +16,7 @@ public sealed partial class MainActivity
     static string? ImageExtension(string? mime) => mime?.ToLowerInvariant() switch
     {
         "image/jpeg" => ".jpg", "image/png" => ".png", "image/webp" => ".webp",
-        "image/gif" => ".gif", "image/bmp" => ".bmp", "image/heif" => ".heif",
+        "image/gif" => ".gif", "image/bmp" or "image/x-bmp" or "image/x-ms-bmp" => ".bmp", "image/heif" => ".heif",
         "image/heic" => ".heic", "image/avif" => ".avif", _ => null
     };
 
@@ -35,7 +35,7 @@ public sealed partial class MainActivity
             {
                 var uri = CachedImages.Is(path) ? Uri.Parse(path)! : SafStore.Parse(path);
                 if (!HasFolderGrant(path) || !HasImageGrant(uri)) throw new UnauthorizedAccessException();
-                PreviewImage(uri, null);
+                PreviewImage(uri);
             }
             catch (Exception) { Notice("请重新授权图片所在的文件夹"); }
         }
@@ -57,7 +57,7 @@ public sealed partial class MainActivity
     // passed transfer verification. Never publish an unrelated replacement file.
     internal static bool CheckReceivedImage(Context app, QuickFile item, bool album, CancellationToken cancel)
     {
-        if (item.Size > PictureLimit) throw new InvalidDataException();
+        if (item.Size > PictureLimit) throw new InvalidDataException("单张超过 32 MiB，已跳过自动处理。");
         string folder = Path.Combine(app.CacheDir!.AbsolutePath, "berry-share-" + Guid.NewGuid().ToString("N"));
         string file = Path.Combine(folder, "image");
         using var uri = CachedImages.Is(item.LocalPath) ? Uri.Parse(item.LocalPath)! : SafStore.Parse(item.LocalPath);
@@ -115,31 +115,7 @@ public sealed partial class MainActivity
         return new Picture(thumbnail, mime, extension, width, height, stamp);
     }
 
-    async Task SendClipboardImage(Uri uri, string target)
-    {
-        if (loop == null || stopped) return;
-        var cancel = loop.Token;
-        var resolver = ContentResolver!;
-        string folder = Path.Combine(CacheDir!.AbsolutePath, "berry-share-" + Guid.NewGuid().ToString("N"));
-        string file = Path.Combine(folder, "image");
-        bool handedOff=false;
-        try
-        {
-            var picture = await Task.Run(() => LoadPicture(resolver, uri, file, cancel), cancel);
-            picture.Thumbnail.Dispose();
-            if (cancel.IsCancellationRequested || stopped || session.Link(target)==null) return;
-            if (engine.Quick.LimitFor(target) != "") throw new IOException(engine.Quick.LimitFor(target));
-            string name = $"蓝莓_{DateTime.Now:yyyyMMdd_HHmmss}{picture.Extension}";
-            await SendCachedFiles([QuickSource.Cached(name, file, picture.Stamp)], folder,target);
-            handedOff=true;
-            if (!stopped && loop != null) UpdateQuick();
-        }
-        finally { if (!handedOff) RemoveShare(folder); }
-    }
-
-    // Non-null target denotes an explicitly requested clipboard send. The preview
-    // holds the bytes until dismissal, then either discards or hands them to Quick.
-    async void PreviewImage(Uri uri, string? target)
+    async void PreviewImage(Uri uri)
     {
         if (stopped || loop == null || IsFinishing) return;
         var resolver = ContentResolver!;
@@ -147,14 +123,14 @@ public sealed partial class MainActivity
         string folder = Path.Combine(CacheDir!.AbsolutePath, "berry-share-" + Guid.NewGuid().ToString("N"));
         string file = Path.Combine(folder, "image");
         var panel = Box();
-        var dialog = Sheet(target == null ? "收到的图片" : "发送剪贴板图片", panel);
+        var dialog = Sheet("收到的图片", panel);
         var status = Text("正在读取图片…", 14, Sub);
         Put(panel, status);
         var preview = new ImageView(this) { ContentDescription = "图片预览" };
         preview.SetScaleType(ImageView.ScaleType.FitCenter);
         var close = new CancellationTokenSource();
         Picture? picture = null;
-        bool busyImage = true, dismissed = false, handedOff = false;
+        bool busyImage = true, dismissed = false;
         bool Visible() => !stopped && loop != null && !IsFinishing && !IsDestroyed && dialog.IsShowing;
         void Cleanup()
         {
@@ -162,7 +138,7 @@ public sealed partial class MainActivity
             close.Dispose();
             preview.SetImageDrawable(null);
             picture?.Thumbnail.Dispose();
-            if (!handedOff) RemoveShare(folder);
+            RemoveShare(folder);
         }
         dialog.DismissEvent += (_, _) => { dismissed = true; close.Cancel(); Cleanup(); };
         try
@@ -174,30 +150,6 @@ public sealed partial class MainActivity
             status.Text = $"{picture.Width} × {picture.Height}  ·  {Size(picture.Stamp.Size)}";
             preview.SetImageBitmap(picture.Thumbnail);
             Put(panel, preview, Fill, 260, top: 10);
-            if (target != null)
-            {
-                Put(panel, Text($"快传原图到 {PeerName(target)}\n{name} · 可能包含拍摄地点等信息", 13, Sub), top: 10);
-                Put(panel, ButtonText("确认快传", () =>
-                {
-                    if (busyImage || !Visible()) return;
-                    if (session.Link(target)==null) { Notice("配对已变化，请重新复制"); return; }
-                    if (engine.Quick.LimitFor(target) != "") { Notice(engine.Quick.LimitFor(target)); return; }
-                    _ = Run("正在准备图片…", async () =>
-                    {
-                        busyImage = true;
-                        dialog.Dismiss();
-                        try
-                        {
-                            await SendCachedFiles([QuickSource.Cached(name, file, picture.Stamp)], folder,target);
-                            handedOff = true;
-                            if (!stopped && loop != null) { UpdateQuick(); OpenQuick(); }
-                        }
-                        finally { busyImage = false; Cleanup(); }
-                    },false);
-                }, true), Fill, 48, top: 12);
-                Option(panel, dialog, "取消", () => { });
-                return;
-            }
             Put(panel, Text(Path.GetFileName(Location(uri.ToString()!)), 13, Sub), top: 8);
             Put(panel, ButtonText("复制图片", () =>
             {

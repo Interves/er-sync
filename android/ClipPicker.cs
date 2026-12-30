@@ -7,21 +7,16 @@ namespace Berry;
 
 public sealed partial class MainActivity
 {
-    // Android exposes only the current ClipData. Keep only explicitly previewed
-    // selections, in this activity's memory. Never subscribe to global changes.
-    readonly List<ClipPiece> clipRecents = new();
-
-    static async Task ForgetOldClips(List<ClipPiece> items)
-    {
-        await Task.Delay(TimeSpan.FromMinutes(5));
-        items.RemoveAll(item=>DateTime.UtcNow-item.Created>=TimeSpan.FromMinutes(5));
-    }
-
     sealed class ClipScroll(MainActivity owner) : ScrollView(owner)
     {
+        public override void OnWindowFocusChanged(bool hasFocus)
+        {
+            base.OnWindowFocusChanged(hasFocus);
+            if(hasFocus) owner.CheckClipReturn();
+        }
         protected override void OnMeasure(int widthMeasureSpec,int heightMeasureSpec)
         {
-            int height=Math.Max(owner.D(118),Math.Min(owner.D(284),owner.root.Height-owner.D(386)));
+            int height=Math.Max(owner.D(118),Math.Min(owner.D(284),owner.root.Height-owner.D(466)));
             base.OnMeasure(widthMeasureSpec,MeasureSpec.MakeMeasureSpec(height,MeasureSpecMode.AtMost));
         }
     }
@@ -58,43 +53,75 @@ public sealed partial class MainActivity
         return new ClipPiece(bytes,extension);
     }
 
-    void PickClips(string? id)
+    void PickClips(string? id) => PickClips(id,false);
+
+    void PickClips(string? id,bool inbox)
     {
         if(id==null || session.Link(id) is not { } target) {PickDevice();return;}
         if(stopped || loop==null || editing || pairing || readingShare) return;
+        if(clipPanel!=null) return;
+        homeRead?.Cancel();
+        var rootPanel=Box();
+        var dialog=Sheet("剪贴板",rootPanel);
+        var tabs=Box(true);
+        Put(rootPanel,tabs);
+        Action<bool> switchTab=null!;
+        var outTab=ButtonText("发送",()=>switchTab(false));
+        var inTab=ButtonText(clipBadge?"收到 •":"收到",()=>switchTab(true));
+        Put(tabs,outTab,0,42,1);
+        Put(tabs,inTab,0,42,1,left:6);
         var panel=Box();
-        var dialog=Sheet("发送剪贴板",panel);
+        var received=Box();
+        Put(rootPanel,panel,top:10);
+        Put(rootPanel,received,top:2);
         var peer=PeerName(id);
         Put(panel,Text("发往 "+peer+" · 文字按勾选顺序换行合并",14,Ink,true));
         var controls=Box(true);
         Put(panel,controls,top:8);
+        var includeHome=new Switch(this) {Text="回到首页也自动添加",TextSize=14,Checked=preferences.GetBoolean(CollectOnHome,false)};
+        includeHome.SetTextColor(Ink);
+        includeHome.CheckedChange+=(_,_)=>preferences.Edit()!.PutBoolean(CollectOnHome,includeHome.Checked)!.Apply();
+        Put(panel,includeHome,Fill,40,top:4);
         var hint=Text("",12,Sub);
         Put(panel,hint,top:6);
         var rows=Box();
-        var scroll=new ClipScroll(this);
+        var scroll=clipPanel=new ClipScroll(this);
         scroll.AddView(rows);
         Put(panel,scroll,Fill,Wrap,top:4);
         var selected=new List<ClipPiece>();
         var shown=new List<ClipPiece>();
         var current=new List<ClipPiece>();
-        var loaded=new List<(ImageView,Bitmap)>();
+        var thumbnails=new Dictionary<ClipPiece,Bitmap>();
         var stop=new CancellationTokenSource();
         var cancel=stop.Token;
-        bool reading=false;
+        bool reading=false,readAgain=false,opened=false;
+        Action? inboxRefresh=null;
         int expiryRevision=0;
         var send=ButtonText("",Send,true);
         Put(panel,send,Fill,48,top:10);
         TextView add=null!, clear=null!;
-        add=ButtonText("添加当前剪贴板",Read);
+        add=ButtonText("添加当前剪贴板",()=>Read(false));
         clear=ButtonText("清空预览",()=>{clipRecents.Clear();selected.Clear();shown.Clear();current.Clear();Draw();});
         Put(controls,add,0,44,1.6f);
         Put(controls,clear,0,44,1,left:8);
-        void Release()
+        void Release(bool all)
         {
-            foreach(var (view,bmp) in loaded) {view.SetImageDrawable(null);bmp.Dispose();}
-            loaded.Clear();
+            rows.RemoveAllViews();
+            foreach(var item in thumbnails.Keys.ToArray())
+            {
+                if(!all && shown.Contains(item)) continue;
+                thumbnails[item].Dispose();
+                thumbnails.Remove(item);
+            }
         }
-        dialog.DismissEvent+=(_,_)=>{stop.Cancel();stop.Dispose();Release();};
+        dialog.DismissEvent+=(_,_)=>{
+            clipPanel=null;
+            refreshReceived=null;
+            appendClip=null;
+            stop.Cancel();
+            stop.Dispose();
+            Release(true);
+        };
         void Toggle()
         {
             send.Text=ClipSelection.Caption(selected);
@@ -104,9 +131,8 @@ public sealed partial class MainActivity
         }
         void Draw()
         {
-            Release();
-            rows.RemoveAllViews();
-            hint.Text=shown.Count==0 ? "请先复制文字或图片，再点添加。" : "只保留主动预览的内容，5 分钟后清除。";
+            Release(false);
+            hint.Text=shown.Count==0 ? "复制文字或图片后切回这里，即可自动添加。" : "切回此页自动添加，勾选后发送。预览保留 5 分钟。";
             foreach(var item in shown)
             {
                 var row=Box(true);
@@ -114,11 +140,9 @@ public sealed partial class MainActivity
                 row.SetPadding(D(4),D(6),D(10),D(6));
                 var check=new CheckBox(this){Checked=selected.Contains(item),Clickable=false,Focusable=false};
                 Put(row,check,42,44);
-                if(item.Image is { } bytes)
+                if(thumbnails.TryGetValue(item,out var bmp))
                 {
                     var image=new ImageView(this){ContentDescription="图片预览"};
-                    var bmp=ClipPreview(bytes,out _);
-                    loaded.Add((image,bmp));
                     image.SetImageBitmap(bmp);
                     image.SetScaleType(ImageView.ScaleType.FitCenter);
                     Put(row,image,74,64);
@@ -142,89 +166,89 @@ public sealed partial class MainActivity
             }
             Toggle();
         }
-        async void Read()
+        async void Read(bool automatic)
         {
-            if(reading || !dialog.IsShowing || stopped) return;
+            if(!dialog.IsShowing || stopped) return;
+            if(reading){readAgain|=automatic;return;}
             reading=true;
             Toggle();
-            string note="";
-            var now=DateTime.UtcNow;
-            clipRecents.RemoveAll(item=>now-item.Created>=TimeSpan.FromMinutes(5));
-            shown.RemoveAll(item=>!clipRecents.Contains(item));
-            selected.RemoveAll(item=>!shown.Contains(item));
-            current.Clear();
             try
             {
-                var clip=ClipboardServiceManager.PrimaryClip;
-                if(clip==null) note="剪贴板为空或当前无法读取。";
-                bool sensitive=clip?.Description?.Extras?.GetBoolean("android.content.extra.IS_SENSITIVE",false)==true;
-                if (clip!=null)
+                var batch=await ReadClipBatch(automatic,cancel);
+                if(cancel.IsCancellationRequested || stopped || batch==null) return;
+                current.Clear();
+                current.AddRange(batch.Current);
+                shown.Clear();
+                long bytes=0;
+                foreach(var piece in current.Concat(clipRecents).Distinct())
                 {
-                    if(clip.ItemCount>ClipSelection.Limit) note="仅显示前 20 项。";
-                    for(int i=0;i<Math.Min(clip.ItemCount,ClipSelection.Limit);i++)
+                    var size=piece.Image?.Length??0;
+                    if(shown.Count>=ClipSelection.Limit || bytes+size>ClipPiece.MaxBytes) continue;
+                    bytes+=size;
+                    shown.Add(piece);
+                }
+                bool removed=selected.RemoveAll(c=>!shown.Contains(c))>0;
+                // Reuse existing thumbnails across returns. Decode new ones off the UI thread.
+                foreach(var item in shown.ToArray())
+                {
+                    if(item.Image is not { } data || thumbnails.ContainsKey(item)) continue;
+                    try
                     {
-                        var part=clip.GetItemAt(i);
-                        ClipPiece candidate;
-                        try
-                        {
-                            if(!string.IsNullOrWhiteSpace(part?.Text)) candidate=new ClipPiece(part!.Text!);
-                            else if(part?.Uri is { } uri && HasImageGrant(uri) && clip.Description?.HasMimeType("image/*")==true)
-                                candidate=await Task.Run(()=>ReadPickerImage(uri,cancel),cancel);
-                            else {note="部分内容不支持，请从相册或文件快传发送。";continue;}
-                        }
-                        catch(Exception) { if(cancel.IsCancellationRequested) return;note="部分内容无法预览，请改用文件快传。"; continue; }
+                        var bmp=await Task.Run(()=>ClipPreview(data,out _),cancel);
+                        if(cancel.IsCancellationRequested || stopped){bmp.Dispose();return;}
+                        if(shown.Contains(item)) thumbnails.Add(item,bmp);
+                        else bmp.Dispose();
+                    }
+                    catch(OperationCanceledException) {return;}
+                    catch(Exception)
+                    {
                         if(cancel.IsCancellationRequested || stopped) return;
-                        var previous=clipRecents.FirstOrDefault(c=>c.Same(candidate));
-                        if(previous!=null) clipRecents.Remove(previous);
-                        var piece=previous??candidate;
-                        if(current.Sum(p=>(long)(p.Image?.Length??0))+(piece.Image?.Length??0)>ClipPiece.MaxBytes)
-                        {note="本批图片合计超过 32 MiB，请分批选择。";break;}
-                        if(current.Contains(piece)) continue;
-                        current.Add(piece);
-                        if(!sensitive) clipRecents.Insert(0,piece);
-                        if(current.Count==1 && !selected.Contains(piece)) selected.Add(piece);
+                        shown.Remove(item);
+                        current.Remove(item);
+                        selected.Remove(item);
+                    }
+                }
+                // A return can add a suggestion, but must never silently add to the send list.
+                if(!automatic && current.Count>0 && !selected.Contains(current[0])) selected.Add(current[0]);
+                Draw();
+                if(removed) hint.Text="部分所选内容已过期或超出预览上限，请重新核对。";
+                else if(batch.Note!="") hint.Text=batch.Note;
+                scroll.ScrollTo(0,0);
+                _=Expire();
+            }
+            finally
+            {
+                reading=false;
+                if(!cancel.IsCancellationRequested && !stopped)
+                {
+                    Toggle();
+                    if(readAgain)
+                    {
+                        readAgain=false;
+                        if(quickResumed && scroll.HasWindowFocus) Read(true);
                     }
                 }
             }
-            catch(Exception) {note="无法读取当前剪贴板。";}
-            finally {reading=false;}
-            if(cancel.IsCancellationRequested || stopped) return;
-            shown.Clear();
-            long size=0;
-            foreach(var piece in current.Concat(clipRecents).Distinct().ToArray())
-            {
-                if(shown.Count>=ClipSelection.Limit || size+(piece.Image?.Length??0)>ClipPiece.MaxBytes)
-                { clipRecents.Remove(piece);note="最多预览 20 项，图片合计不超过 32 MiB。";continue; }
-                size+=piece.Image?.Length??0;
-                shown.Add(piece);
-            }
-            selected.RemoveAll(c=>!shown.Contains(c));
-            Draw();
-            if(note!="") hint.Text=note;
-            scroll.ScrollTo(0,0);
-            if(clipRecents.Count>0) _=ForgetOldClips(clipRecents);
-            _=Expire();
         }
         async Task Expire()
         {
             int revision=++expiryRevision;
             if(shown.Count==0) return;
             var remaining=shown.Min(c=>c.Created).AddMinutes(5)-DateTime.UtcNow;
-            try { await Task.Delay(remaining.TotalMilliseconds>0 ? remaining : TimeSpan.FromMilliseconds(10),cancel); }
+            try { await Task.Delay((int)Math.Clamp(remaining.TotalMilliseconds+1,10,300000),cancel); }
             catch(OperationCanceledException){return;}
             if(stopped || cancel.IsCancellationRequested || revision!=expiryRevision) return;
-            bool Old(ClipPiece c)=>DateTime.UtcNow-c.Created>=TimeSpan.FromMinutes(5);
-            clipRecents.RemoveAll(Old);
-            shown.RemoveAll(Old);
-            selected.RemoveAll(Old);
-            current.RemoveAll(Old);
+            clipRecents.RemoveAll(ExpiredClip);
+            shown.RemoveAll(ExpiredClip);
+            selected.RemoveAll(ExpiredClip);
+            current.RemoveAll(ExpiredClip);
             Draw();
             if(shown.Count>0) _=Expire();
         }
         void Send()
         {
             if(reading || selected.Count==0 || stopped || loop==null || editing) return;
-            if(selected.Any(piece=>DateTime.UtcNow-piece.Created>=TimeSpan.FromMinutes(5)))
+            if(selected.Any(ExpiredClip))
             {hint.Text="部分预览已过期，请重新添加。";return;}
             var items=selected.ToArray();
             dialog.Dismiss();
@@ -236,6 +260,25 @@ public sealed partial class MainActivity
                 if(!Book.Online(id,Connected)) Notice("等待 "+peer+" 上线");
             },false);
         }
-        Read();
+        void ShowTab(bool incoming)
+        {
+            inbox=incoming;
+            panel.Visibility=inbox?ViewStates.Gone:ViewStates.Visible;
+            received.Visibility=inbox?ViewStates.Visible:ViewStates.Gone;
+            ButtonStyle(outTab,inbox?Ice:Blue,inbox?Blue:White);
+            ButtonStyle(inTab,inbox?Blue:Ice,inbox?White:Blue);
+            appendClip=inbox?null:()=>Read(true);
+            refreshReceived=null;
+            if(inbox)
+            {
+                inTab.Text="收到";
+                inboxRefresh??=BuildClipInbox(received,dialog,id);
+                refreshReceived=inboxRefresh;
+                refreshReceived();
+            }
+            else if(!opened){opened=true;Read(false);}
+        }
+        switchTab=ShowTab;
+        ShowTab(inbox);
     }
 }

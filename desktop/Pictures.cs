@@ -56,25 +56,12 @@ public partial class MainWindow
         finally { preparingQuick = false; }
     }
 
-    static Sheet PictureSheet(Sheet parent, string title, BitmapSource image)
+    static Sheet PictureSheet(Window parent, string title, BitmapSource image)
     {
         var preview = new Sheet(parent, title) { Width = Math.Min(620, SystemParameters.WorkArea.Width - 32) };
         preview.Note($"{image.PixelWidth} × {image.PixelHeight} 像素");
         preview.Add(new Image { Source = image, MaxHeight = Math.Min(400, SystemParameters.WorkArea.Height * .48), Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly });
         return preview;
-    }
-
-    void PreviewClipboardPicture(Sheet parent, string peer)
-    {
-        try
-        {
-            var image = ReadClipboardPicture();
-            var preview = PictureSheet(parent, "剪贴板图片", image);
-            preview.Command("快传到「" + peer + "」", () => { parent.Close(); _ = SendPicture(image, peer); }, true);
-            preview.Command("取消");
-            preview.ShowDialog();
-        }
-        catch (Exception ex) { MessageBox.Show(parent, ex.Message, "无法读取剪贴板图片"); }
     }
 
     static BitmapSource ReadPicture(string path, string? expected = null)
@@ -93,7 +80,7 @@ public partial class MainWindow
         return copy;
     }
 
-    async void PreviewSavedPicture(Sheet parent, string path)
+    async void PreviewSavedPicture(Window parent, string path)
     {
         try
         {

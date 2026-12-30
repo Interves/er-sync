@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Threading;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -15,7 +16,8 @@ public partial class MainWindow
 
     void OnSendClip(object sender, RoutedEventArgs e)
     {
-        if (clipWaiting || engine.Clips.Pending != null) OpenClips();
+        if (submitClips != null) submitClips();
+        else if (clipWaiting || engine.Clips.Pending != null) OpenClips();
         else if (Destination.Length == 0) PickDevice();
         else PickClips(Devices.Selected);
     }
@@ -77,7 +79,7 @@ public partial class MainWindow
         bool picturesOnly = clips.Restriction != "" && engine.Quick.Restriction == "";
         bool enabled = clips.Restriction == "" || picturesOnly;
         string caption = waiting ? "待发送 · 管理" : picturesOnly ? "发送截图" : "发送剪贴板";
-        if (clipWaiting != waiting || SendClipButton.IsEnabled != enabled || !Equals(SendClipButton.Content, caption))
+        if (submitClips==null && (clipWaiting != waiting || SendClipButton.IsEnabled != enabled || !Equals(SendClipButton.Content, caption)))
         {
             bool finished = clipWaiting && !waiting;
             clipWaiting = waiting;
@@ -102,13 +104,14 @@ public partial class MainWindow
             Notice.Text = hint;
             if (!IsActive) Attention(Sender(latest.Device)+" · 收到文字");
         }
+        refreshClipPanel?.Invoke();
         ToolsButton.Content = clipBadge ? "更多 •" : "更多";
     }
 
     void OpenTools()
     {
         var sheet = new Sheet(this, "更多");
-        sheet.Command(clipBadge ? "剪贴板互传  ·  有新文字" : "剪贴板互传", OpenClips, primary: true);
+        sheet.Command(clipBadge ? "剪贴板收件箱  ·  有新文字" : "剪贴板收件箱", OpenClips, primary: true);
         sheet.Command("设备互传 · 切换或添加", () => PickDevice());
         sheet.Command("快传历史", OpenHistory);
         sheet.Command("快传设置 · 图片质量与文件夹", TransferSettings);
@@ -116,7 +119,7 @@ public partial class MainWindow
         sheet.Command("分类同步", OpenCategorySync);
         sheet.Command("快传浮标与图标拖放", CornerSettings);
         sheet.Command("资源管理器右键快传", ShellSettings);
-        sheet.Note(App.DisplayName + " 2.6.0  ·  仅与已配对的设备通信");
+        sheet.Note(App.DisplayName + " 2.6.1  ·  仅与已配对的设备通信");
         sheet.ShowDialog();
     }
 
@@ -138,58 +141,37 @@ public partial class MainWindow
         review.ShowDialog();
     }
 
-    void OpenClips()
+    void OpenClips() => PickClips(Devices.Selected,true);
+
+    Action BuildClipInbox(string id,CancellationToken token)
     {
-        var peer = Destination;
-        if (peer.Length == 0) { PickDevice(); return; }
-        var clips = engine.Clips;
-        var sheet = new Sheet(this, "剪贴板互传");
-        sheet.Note($"已配对：{peer}。仅在主动发送或预览时读取剪贴板。文字最多保留 10 条，5 分钟后过期。图片通过快传发送。两端均可在「更多 → 自动接收设置」开启自动接收和复制。");
-        var picture = sheet.Command("预览并快传剪贴板图片", () => PreviewClipboardPicture(sheet, peer), stay: true);
-        var status = sheet.Note("");
-        var send = sheet.Command("预览并发送文字", () =>
-        {
-            if (clips.Restriction != "") { status.Text = clips.Restriction; return; }
-            try
-            {
-                var item = ClipboardRelay.Prepare(Clipboard.GetText());
-                var preview = new Sheet(sheet, "确认发送到「" + peer + "」？");
-                preview.Card("纯文本  ·  请勿发送密码或验证码", item.Preview, $"共 {item.Text.Length} 个字符" + (item.Preview != item.Text ? "，仅预览开头" : ""));
-                preview.Command("确认发送", () =>
-                {
-                    try
-                    {
-                        if (busy || Destination != peer) throw new IOException("设备正在变更，请稍后重新发送");
-                        clips.Send(item);
-                    }
-                    catch (Exception ex) { MessageBox.Show(sheet, ex.Message, "发送失败"); }
-                }, primary: true);
-                preview.Command("取消");
-                preview.ShowDialog();
-            }
-            catch (IOException ex) { MessageBox.Show(sheet, ex.Message, "剪贴板互传"); }
-            catch (Exception) { MessageBox.Show(sheet, "无法读取剪贴板，请重新复制文字后再试。", "剪贴板互传"); }
-        }, primary: true, stay: true);
-        Guid? waiting = null;
-        var cancel = sheet.Command("取消待发送文字", () => { if (waiting is Guid id) clips.Cancel(id); }, stay: true);
-        var entries = sheet.Add(new StackPanel());
-        string? signature = null;
+        var clips=engine.Clips;
+        var panel=new StackPanel();
+        ClipInbox.Content=panel;
+        var cancel=new Button {Content="取消待发送文字",Style=(Style)FindResource("Action")};
+        panel.Children.Add(cancel);
+        Guid? waiting=null;
+        cancel.Click+=(_,_)=>{if(waiting is Guid key) clips.Cancel(key); RefreshClipboard();};
+        var pictures=new StackPanel();
+        panel.Children.Add(pictures);
+        var entries=new StackPanel();
+        panel.Children.Add(entries);
+        int revision=-1;
+        string? signature=null;
         void Refresh()
         {
-            waiting = clips.Pending?.Id;
-            status.Text = clips.Restriction == "" ? clips.Status : clips.Restriction;
-            send.IsEnabled = clips.Restriction == "";
-            picture.IsEnabled = engine.Quick.Restriction == "" && !preparingQuick;
-            send.Visibility = waiting == null ? Visibility.Visible : Visibility.Collapsed;
-            cancel.Visibility = waiting == null ? Visibility.Collapsed : Visibility.Visible;
-            var messages = clips.Messages;
-            string next = string.Join(",", messages.Select(m => m.Id));
-            if (signature == next) return;
-            signature = next;
+            waiting=clips.PendingFor(id)?.Id;
+            cancel.Visibility=waiting==null?Visibility.Collapsed:Visibility.Visible;
+            var records=engine.Quick.History.Changes(ref revision);
+            if(records!=null) DrawInboxPhotos(pictures,records,token);
+            var messages=clips.Messages;
+            string next=string.Join(",",messages.Select(m=>m.Id));
+            if(signature==next) return;
+            signature=next;
             entries.Children.Clear();
-            seenClip = messages.FirstOrDefault()?.Id;
-            clipBadge = false;
-            entries.Children.Add(new TextBlock { Text = messages.Length == 0 ? "暂无文字" : "收件箱", Margin = new Thickness(0,18,0,6), FontWeight = FontWeights.Bold });
+            seenClip=messages.FirstOrDefault()?.Id;
+            clipBadge=false;
+            entries.Children.Add(new TextBlock {Text=messages.Length==0?"暂无收到的文字":"最近文字",Margin=new Thickness(0,12,0,4),FontWeight=FontWeights.SemiBold});
             foreach (var msg in messages)
             {
                 var card = new StackPanel();
@@ -199,7 +181,7 @@ public partial class MainWindow
                 copy.Click += (_, _) =>
                 {
                     if (CopyClip(msg)) copy.Content = "已复制";
-                    else { Refresh(); MessageBox.Show(sheet, "消息已失效或剪贴板不可用，请稍后重试。"); }
+                    else { Refresh(); MessageBox.Show(this, "消息已失效或剪贴板不可用，请稍后重试。"); }
                 };
                 remove.Click += (_, _) => { clips.Remove(msg.Id); Refresh(); };
                 DockPanel.SetDock(copy, Dock.Right); DockPanel.SetDock(remove, Dock.Right);
@@ -209,16 +191,60 @@ public partial class MainWindow
                 if(QuickTools.WebAddress(msg.Text)!=null)
                 {
                     var open=new Button{Content="打开链接",Style=(Style)FindResource("Action"),Margin=new Thickness(0,6,0,0)};
-                    open.Click+=(_,_)=>ReviewLink(sheet,msg);
+                    open.Click+=(_,_)=>ReviewLink(this,msg);
                     card.Children.Add(open);
                 }
                 card.Children.Add(new TextBox { Text = msg.Text, IsReadOnly = true, IsUndoEnabled = false, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 152, Margin = new Thickness(0,8,0,0), BorderThickness = new Thickness(0) });
                 entries.Children.Add(new Border { Child = card, Background = Brushes.White, CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Margin = new Thickness(0,6,0,0) });
             }
         }
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
-        timer.Tick += (_, _) => Refresh();
-        try { Refresh(); timer.Start(); sheet.ShowDialog(); }
-        finally { timer.Stop(); }
+        return Refresh;
+    }
+
+    async void DrawInboxPhotos(StackPanel area,QuickRecord[] records,CancellationToken token)
+    {
+        area.Children.Clear();
+        var paths=records.Where(i=>i.Incoming && i.State==QuickState.Completed && PicturePath(i.LocalPath))
+            .Select(i=>i.LocalPath).Distinct().Where(File.Exists).Take(4).ToArray();
+        if(paths.Length==0) return;
+        var head=new DockPanel();
+        var more=new Button {Content="全部图片",Style=(Style)FindResource("Plain")};
+        more.Click+=(_,_)=>ShowRecentPictures();
+        DockPanel.SetDock(more,Dock.Right);
+        head.Children.Add(more);
+        head.Children.Add(new TextBlock {Text="最近图片",VerticalAlignment=VerticalAlignment.Center,FontWeight=FontWeights.SemiBold});
+        area.Children.Add(head);
+        var row=new StackPanel {Orientation=Orientation.Horizontal};
+        area.Children.Add(row);
+        foreach(var path in paths)
+        {
+            var cell=new StackPanel {Margin=new Thickness(0,3,7,0)};
+            var image=new Image {Stretch=Stretch.Uniform};
+            var preview=new Button {Content=image,Width=98,Height=74,Padding=new Thickness(3),ToolTip=Path.GetFileName(path),
+                ContextMenu=FileLocationMenu(path),Background=(Brush)FindResource("Pale")};
+            preview.Click+=(_,_)=>PreviewSavedPicture(this,path);
+            cell.Children.Add(preview);
+            var copy=new Button {Content="复制",Style=(Style)FindResource("Plain")};
+            copy.Click+=async (_,_)=>{
+                try
+                {
+                    var bitmap=await Task.Run(()=>ReadPicture(path));
+                    if(token.IsCancellationRequested || !row.IsVisible) return;
+                    Clipboard.SetImage(bitmap); ManualCopy();copiedClip=null;
+                    copy.Content="已复制";
+                }
+                catch(Exception) {copy.Content="复制失败";}
+            };
+            cell.Children.Add(copy);
+            row.Children.Add(cell);
+            try
+            {
+                var thumb=await Task.Run(()=>Thumbnail(path),token);
+                if(token.IsCancellationRequested || row.Parent!=area) return;
+                image.Source=thumb;
+            }
+            catch(OperationCanceledException) {return;}
+            catch(Exception) {preview.Content="查看原图";}
+        }
     }
 }

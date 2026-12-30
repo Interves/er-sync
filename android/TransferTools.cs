@@ -125,6 +125,18 @@ public sealed partial class MainActivity
         });
     }
 
+    static Bitmap PictureThumb(Android.Content.ContentResolver resolver,string path)
+    {
+        using var uri=Uri.Parse(path)!;
+        using var options=new BitmapFactory.Options{InJustDecodeBounds=true,InScaled=false};
+        using(var stream=resolver.OpenInputStream(uri)) BitmapFactory.DecodeStream(stream,null,options)?.Dispose();
+        int sample=1;
+        while(Math.Max(options.OutWidth,options.OutHeight)/sample>320) sample*=2;
+        options.InSampleSize=sample;options.InJustDecodeBounds=false;
+        using var input=resolver.OpenInputStream(uri);
+        return BitmapFactory.DecodeStream(input,null,options) ?? throw new IOException();
+    }
+
     void RecentPictures(string[]? batch=null,bool automatic=false)
     {
         var paths=batch ?? engine.Quick.History.Items.Where(i=>i.Incoming && i.State==QuickState.Completed &&
@@ -169,7 +181,7 @@ public sealed partial class MainActivity
                 e.Handled=true;
                 var record=engine.Quick.History.Items.FirstOrDefault(i=>i.Incoming && i.LocalPath==path);
                 if(record!=null) HistoryDetails(record,()=>{});
-                else PreviewImage(Uri.Parse(path)!,null);
+                else PreviewImage(Uri.Parse(path)!);
             };
             Put(rowBox,cell,0,94,1,left:n%3==0?0:6);
         }
@@ -182,17 +194,7 @@ public sealed partial class MainActivity
                 if(stopped || !sheet.IsShowing) break;
                 try
                 {
-                    var image=await Task.Run(()=>{
-                        using var uri=Uri.Parse(path)!;
-                        using var options=new BitmapFactory.Options{InJustDecodeBounds=true,InScaled=false};
-                        using(var stream=resolver.OpenInputStream(uri)) BitmapFactory.DecodeStream(stream,null,options)?.Dispose();
-                        int sample=1;
-                        while(Math.Max(options.OutWidth,options.OutHeight)/sample>320) sample*=2;
-                        options.InSampleSize=sample;options.InJustDecodeBounds=false;
-                        using var input=resolver.OpenInputStream(uri);
-                        return BitmapFactory.DecodeStream(input,null,options);
-                    });
-                    if(image==null) throw new IOException();
+                    var image=await Task.Run(()=>PictureThumb(resolver,path));
                     if(!sheet.IsShowing || stopped) {image.Dispose();break;}
                     loaded.Add(image);
                     cell.SetImageBitmap(image);

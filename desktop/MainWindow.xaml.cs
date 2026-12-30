@@ -66,6 +66,7 @@ public partial class MainWindow : Window
         SendClipButton.MouseRightButtonUp += (_,e) =>
         {
             e.Handled=true;
+            if(submitClips!=null) {DismissClips();return;}
             if(Devices.HasPeers) PickDevice(PickClips); else OpenClips();
         };
         var menu = new Forms.ContextMenuStrip();
@@ -154,6 +155,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        DismissClips();
         if (!closing)
         {
             e.Cancel = true;
@@ -365,6 +367,11 @@ public partial class MainWindow : Window
     void OnClearSearch(object sender, RoutedEventArgs e) { Query.Clear(); Query.Focus(); }
     void OnKey(object sender, KeyEventArgs e)
     {
+        if(submitClips!=null)
+        {
+            if(e.Key==Key.Escape) {e.Handled=true;DismissClips();}
+            return;
+        }
         if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key is Key.S or Key.C)
         {
             if (!e.IsRepeat)
@@ -455,6 +462,7 @@ public partial class MainWindow : Window
     }
     void OnDragOver(object sender, DragEventArgs e)
     {
+        DismissClips();
         if (HandleSortDrag(e, false)) return;
         bool quick = OverQuick(e);
         bool files = e.Data.GetDataPresent(DataFormats.FileDrop);

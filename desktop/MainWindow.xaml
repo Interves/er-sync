@@ -294,5 +294,33 @@
         <TextBlock Text="添加后，可在手机上下载或绑定已有文件" FontSize="13" Foreground="{StaticResource Sub}" HorizontalAlignment="Center"/>
       </StackPanel>
     </Border>
+    <Grid x:Name="ClipOverlay" Grid.Row="1" Grid.RowSpan="4" Visibility="Collapsed" Background="#22182852">
+      <Border x:Name="ClipCard" Width="486" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="26,8,0,14"
+              Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="14" Padding="18,12,18,16"
+              KeyboardNavigation.TabNavigation="Cycle">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+          <StackPanel Margin="0,0,0,10">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="×" Style="{StaticResource Plain}" FontSize="20" Padding="8,0"
+                      AutomationProperties.Name="关闭预览" ToolTip="关闭预览（Esc）" Click="OnDismissClips"/>
+              <Button x:Name="ClipInboxTab" Click="OnClipTab" DockPanel.Dock="Right" Style="{StaticResource Plain}" Content="收到" Margin="4,0,6,0" MinWidth="64"/>
+              <Button x:Name="ClipOutTab" Click="OnClipTab" DockPanel.Dock="Right" Style="{StaticResource Plain}" Content="发送" MinWidth="64"/>
+              <TextBlock x:Name="ClipDestination" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+            <TextBlock x:Name="ClipDescription" Style="{StaticResource Small}" Text="多段文字按勾选顺序换行合并，图片一起快传。"/>
+          </StackPanel>
+          <ScrollViewer x:Name="ClipList" Grid.Row="1" MaxHeight="356" VerticalScrollBarVisibility="Auto"/>
+          <ScrollViewer x:Name="ClipInbox" Grid.Row="1" Visibility="Collapsed" MaxHeight="410" VerticalScrollBarVisibility="Auto"/>
+          <StackPanel x:Name="ClipFooter" Grid.Row="2">
+            <TextBlock x:Name="ClipHint" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,9,0,10"/>
+            <Button x:Name="ClipSubmit" Style="{StaticResource Primary}" MinHeight="39" Click="OnSubmitClips"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
   </Grid>
 </Window>

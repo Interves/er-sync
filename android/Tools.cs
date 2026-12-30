@@ -109,61 +109,17 @@ public sealed partial class MainActivity
     {
         var panel = Box();
         var sheet = Sheet("更多", panel);
-        Option(panel, sheet, clipBadge ? "剪贴板互传  ·  有新文字" : "剪贴板互传", OpenClips, true);
+        Option(panel, sheet, clipBadge ? "剪贴板收件箱  ·  有新文字" : "剪贴板收件箱", OpenClips, true);
         Option(panel,sheet,"设备互传 · 切换或添加",()=>PickDevice());
         Option(panel, sheet, "快传历史", OpenHistory);
         Option(panel,sheet,"快传设置 · "+QuickTools.Modes[(int)engine.Quick.Quality],TransferSettings);
         Option(panel, sheet, "自动接收设置", AutoSettings);
         Option(panel, sheet, "分类同步", OpenCategorySync);
         Option(panel, sheet, "后台运行", BackgroundSettings);
-        Put(panel, Text("蓝莓同步 2.6.0  ·  仅与已配对的设备通信", 13, Sub), top: 16);
+        Put(panel, Text("蓝莓同步 2.6.1  ·  仅与已配对的设备通信", 13, Sub), top: 16);
     }
 
     ClipboardManager ClipboardServiceManager => (ClipboardManager)GetSystemService(ClipboardService)!;
-
-    void SendClipboard(bool preview, bool imageOnly = false,string? once=null)
-    {
-        var target = once ?? SendTarget;
-        if (target == null) { PickDevice(); return; }
-        if (editing || pairing || loop == null) { Notice("请先完成当前操作"); return; }
-        if (imageOnly && engine.Quick.LimitFor(target) != "") { Notice(engine.Quick.LimitFor(target)); return; }
-        if (!imageOnly && engine.Clips.LimitFor(target) != "") { Notice(engine.Clips.LimitFor(target)); return; }
-        try
-        {
-            // User action only. Never coerce an arbitrary URI or intent to text.
-            var clip = ClipboardServiceManager.PrimaryClip;
-            var first = clip is { ItemCount: > 0 } ? clip.GetItemAt(0) : null;
-            if (imageOnly || !preview && first?.Uri != null && clip?.Description?.HasMimeType("image/*") == true && string.IsNullOrEmpty(first.Text))
-            {
-                if (clip?.ItemCount != 1 || first?.Uri is not { } uri)
-                { Notice("请先复制一张图片，或从相册分享到蓝莓同步"); return; }
-                if (engine.Quick.LimitFor(target) != "") { Notice(engine.Quick.LimitFor(target)); return; }
-                if (readingShare) { Notice("请先完成当前快传"); return; }
-                if (!HasImageGrant(uri)) { Notice("无法读取这张图片，请从相册分享到蓝莓同步"); return; }
-                if (preview) PreviewImage(uri, target);
-                else _ = Run("正在准备图片…", () => SendClipboardImage(uri, target),false);
-                return;
-            }
-            if (engine.Clips.PendingFor(target) != null) { Notice("上一条文字仍在等待送达"); return; }
-            var item = ClipboardRelay.Prepare(first?.Text ?? "");
-            void Send()
-            {
-                if (session.Link(target)==null || editing) { Notice("设备正在变更，请稍后重新发送"); return; }
-                try
-                {
-                    engine.Clips.Send(item,target);
-                    RefreshClipboard();
-                    if (!Book.Online(target,Connected)) Notice($"等待 {PeerName(target)} 连接，5 分钟后过期");
-                }
-                catch (Exception ex) { Notice(ex.Message); }
-            }
-            if (!preview) { Send(); return; }
-            string label = $"发往 {PeerName(target)} · {item.Text.Length} 个字符" + (item.Preview == item.Text ? "" : "，仅预览开头");
-            Confirm("发送剪贴板文字？", label + "\n请勿发送密码或验证码。\n\n" + item.Preview, "确认发送", Send);
-        }
-        catch (IOException ex) { Notice(ex.Message); }
-        catch (Exception) { Notice("无法读取剪贴板，请重新复制后再试"); }
-    }
 
     void ReviewLink(ClipMessage? message)
     {
@@ -176,36 +132,94 @@ public sealed partial class MainActivity
         });
     }
 
-    void OpenClips()
+    void OpenClips() => PickClips(SendTarget,true);
+    Action? refreshReceived;
+
+    Action BuildClipInbox(LinearLayout panel,Android.App.Dialog sheet,string device)
     {
-        if (SendTarget == null) { PickDevice(); return; }
-        var clips = engine.Clips;
-        var panel = Description($"发往 {PeerName(Book.Selected)}。仅在点击发送时读取剪贴板。文字最多保留 10 条，5 分钟后过期。图片预览确认后按文件快传，收到的图片可在快传历史中查看。");
-        var sheet = Sheet("剪贴板互传", panel);
-        var status = Text("", 13, Blue);
-        Put(panel, status, top: 8);
-        var send = ButtonText("预览并发送文字", () => SendClipboard(preview: true), true);
-        Put(panel, send, Fill, 48, top: 10);
-        var picture = ButtonText("预览并发送剪贴板图片", () => SendClipboard(preview: true, imageOnly: true));
-        Put(panel, picture, Fill, 48, top: 10);
-        Guid? waiting = null;
-        var cancel = ButtonText("取消待发送文字", () => { if (waiting is Guid id) clips.Cancel(id); RefreshClipboard(); });
-        Put(panel, cancel, Fill, 48, top: 10);
-        var entries = Box();
-        Put(panel, entries, top: 16);
-        string? signature = null;
+        var clips=engine.Clips;
+        Guid? waiting=null;
+        var cancel=ButtonText("取消待发送文字",()=>{
+            if(waiting is Guid id) clips.Cancel(id);
+            RefreshClipboard();
+            refreshReceived?.Invoke();
+        });
+        Put(panel,cancel,Fill,44,top:6);
+        var photos=Box();
+        Put(panel,photos);
+        var entries=Box();
+        Put(panel,entries,top:12);
+        string? signature=null;
+        int revision=-1;
+        var loaded=new List<(ImageView,Android.Graphics.Bitmap)>();
+        void Release()
+        {
+            foreach(var (cell,image) in loaded){cell.SetImageDrawable(null);image.Dispose();}
+            loaded.Clear();
+        }
+        sheet.DismissEvent+=(_,_)=>Release();
+
+        async Task DrawPhotos(QuickRecord[] records,int version)
+        {
+            Release();
+            photos.RemoveAllViews();
+            var paths=records.Where(r=>r.Incoming && r.State==QuickState.Completed && r.LocalPath!="" &&
+                ImageCache.Image(r.Name)).Select(r=>r.LocalPath).Distinct().Where(HasFolderGrant).Take(3).ToArray();
+            if(paths.Length==0) return;
+            var header=Box(true);
+            Put(photos,header,top:8);
+            Put(header,Text("最近图片",15,Ink,true),0,Wrap,1);
+            Put(header,ButtonText("全部图片",()=>RecentPictures()),96,36);
+            var grid=Box(true);
+            Put(photos,grid,top:8);
+            var resolver=ContentResolver!;
+            foreach(var path in paths)
+            {
+                var box=Box();
+                Put(grid,box,0,Wrap,1,left:grid.ChildCount==0?0:6);
+                var cell=new ImageView(this){Background=Round(Ice,10),ContentDescription="预览 "+Path.GetFileName(Location(path))};
+                cell.SetScaleType(ImageView.ScaleType.FitCenter);
+                cell.SetPadding(D(3),D(3),D(3),D(3));
+                cell.Click+=(_,_)=>{
+                    if(HasFolderGrant(path)) PreviewImage(Android.Net.Uri.Parse(path)!);
+                    else Notice("图片已清理或授权已失效");
+                };
+                Put(box,cell,Fill,82);
+                TextView copy=null!;
+                copy=ButtonText("复制图片",()=>{
+                    try
+                    {
+                        if(!HasFolderGrant(path)) throw new IOException();
+                        using var uri=Android.Net.Uri.Parse(path)!;
+                        ClipboardServiceManager.PrimaryClip=ClipData.NewUri(resolver,"蓝莓同步",uri);
+                        session.ManualCopy();
+                        copy.Text="已复制";
+                    }
+                    catch(Exception) {Notice("图片已清理或无法复制，请点图查看");}
+                });
+                Put(box,copy,Fill,40,top:4);
+                try
+                {
+                    var image=await Task.Run(()=>PictureThumb(resolver,path));
+                    if(!sheet.IsShowing || stopped || version!=revision){image.Dispose();return;}
+                    loaded.Add((cell,image));
+                    cell.SetImageBitmap(image);
+                }
+                catch(Exception)
+                {
+                    if(!sheet.IsShowing || stopped || version!=revision) return;
+                    cell.SetImageResource(Android.Resource.Drawable.IcMenuGallery);
+                }
+            }
+            while(grid.ChildCount<3) Put(grid,new View(this),0,82,1,left:6);
+        }
+
         void Refresh()
         {
-            waiting = clips.Pending?.Id;
-            status.Text = clips.Restriction == "" ? clips.Status : engine.Quick.Restriction == "" ?
-                "当前设备支持图片快传，文字互传需更新对方版本。" : clips.Restriction;
-            send.Enabled = clips.Restriction == "";
-            picture.Enabled = engine.Quick.Restriction == "";
-            picture.Alpha = picture.Enabled ? 1f : 0.5f;
-            send.Alpha = send.Enabled ? 1f : 0.5f;
-            status.Visibility = string.IsNullOrEmpty(status.Text) ? ViewStates.Gone : ViewStates.Visible;
-            send.Visibility = waiting == null ? ViewStates.Visible : ViewStates.Gone;
-            cancel.Visibility = waiting == null ? ViewStates.Gone : ViewStates.Visible;
+            waiting=clips.PendingFor(device)?.Id;
+            cancel.Visibility=waiting==null?ViewStates.Gone:ViewStates.Visible;
+            var records=engine.Quick.History.Changes(ref revision);
+            if(records!=null) _=DrawPhotos(records,revision);
             var messages = clips.Messages;
             var next = string.Join(",", messages.Select(m => m.Id));
             if (signature == next) return;
@@ -214,7 +228,7 @@ public sealed partial class MainActivity
             clipBadge = false;
             RefreshClipboard();
             entries.RemoveAllViews();
-            Put(entries, Text(messages.Length == 0 ? "暂无收到的文字" : "收件箱", 15, Ink, true));
+            Put(entries, Text(messages.Length == 0 ? "暂无收到的文字" : "最近文字 · 保留 5 分钟", 15, Ink, true));
             foreach (var msg in messages)
             {
                 var card = Box();
@@ -233,14 +247,6 @@ public sealed partial class MainActivity
                 Put(actions, ButtonText("复制", () => { CopyClip(msg); Refresh(); }, true), 0, 44, 1, left: 6);
             }
         }
-        async Task Watch()
-        {
-            while (!stopped && sheet.IsShowing)
-            {
-                if (loop != null) Refresh();
-                await Task.Delay(400);
-            }
-        }
-        _ = Watch();
+        return Refresh;
     }
 }

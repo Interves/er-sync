@@ -65,6 +65,7 @@ public sealed partial class MainActivity
         base.OnPostResume();
         quickResumed = true;
         if (stopped || loop == null || IsFinishing) return;
+        CheckClipReturn();
         refreshNotificationSettings?.Invoke();
         if (receiptNotice != null) { OpenReceipt(); return; }
         if (quickNotice is not { } notice) return;
@@ -96,6 +97,8 @@ public sealed partial class MainActivity
     protected override void OnPause()
     {
         quickResumed = false;
+        clipReturnPending = true;
+        homeRead?.Cancel();
         base.OnPause();
     }
 
@@ -120,6 +123,7 @@ public sealed partial class MainActivity
             while (!stop.IsCancellationRequested)
             {
                 UpdateQuick();
+                if(quickResumed) refreshReceived?.Invoke();
                 await Task.Delay(350, stop);
             }
         }
