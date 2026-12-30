@@ -18,7 +18,7 @@
 
 ## 安装和配对
 
-1. 下载 [Windows 压缩包](https://github.com/Interves/er-sync/releases/download/v2.6.1/ErSync-Windows.zip) 和 [Android 安装包](https://github.com/Interves/er-sync/releases/download/v2.6.2/ErSync-Android-arm64.apk)。电脑需要 .NET Framework 4.8，手机需要 Android 8.0 及以上、ARM64 处理器。
+1. 下载 [Windows 压缩包](https://github.com/Interves/er-sync/releases/download/v2.6.1/ErSync-Windows.zip) 和 [Android 安装包](https://github.com/Interves/er-sync/releases/download/v2.6.3/ErSync-Android-arm64.apk)。电脑需要 .NET Framework 4.8，手机需要 Android 8.0 及以上、ARM64 处理器。
 2. 完整解压 Windows 压缩包，启动 `ErSync.exe`。手机安装 APK。升级时从托盘退出旧版，手机直接覆盖安装。
 3. 接入同一个可信局域网。文件同步选「连接同步手机」，用手机扫码。只需要临时互传时选「添加互传设备」。
 4. 先拿一份测试文件试用。文件同步默认手动执行。开启自动同步后，双端同时修改仍需手动处理冲突。TXT 文件可逐处对比。
@@ -51,7 +51,7 @@
 - **同步**按单个文件进行，限一台 Windows 电脑与一部 Android 手机。解绑默认保留本机文件、列表和备份。
 - **快传**支持多台设备。两端均为 2.4 或更新版本且保持运行时，中断的快传可在重连后继续。重启应用后需重新发送。
 - **自动接收和自动复制**按设备设置，默认关闭。收到的图片默认缓存 7 天，可另存。快传历史仅保存在本机，最多 500 条。电脑端[命令行快传](desktop/README.md)可由同一登录会话中的本机工具调用。
-- **Android 后台接收**需要开启后台运行并允许通知。可单独隐藏常驻通知，保留「快传接收完成」和「待处理请求」。省电策略可能影响连接。
+- **Android 后台接收**需要开启后台运行并允许通知。想平时不留图标，可点「更多 → 后台运行 → 隐藏常驻图标」，在系统设置里只关闭「后台运行」通知类别。保留「快传接收完成」和「待处理请求」。可单独关闭快传完成提醒的声音和振动。状态栏图标的数量和样式由手机系统决定。
 - **局域网连接**需要两端能通过 IPv4 互访。同步使用 TCP/UDP 38769，互传使用 TCP/UDP 38770。只需允许可信局域网内的通信。
 
 ## 参与开发

@@ -74,6 +74,7 @@ public sealed partial class MainActivity
         }
         CheckClipReturn();
         refreshNotificationSettings?.Invoke();
+        refreshBackgroundPanel?.Invoke();
         if (receiptNotice != null) { OpenReceipt(); return; }
         if (quickNotice is not { } notice) return;
         quickNotice = null;

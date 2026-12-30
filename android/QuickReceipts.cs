@@ -18,7 +18,11 @@ internal sealed class QuickReceipts(Context app, MobileSession session)
         var manager=(NotificationManager)context.GetSystemService(Context.NotificationService)!;
         if(!manager.AreNotificationsEnabled()) return false;
         using var channel=new NotificationChannel(Channel,"快传接收完成",NotificationImportance.Default);
-        channel.Description="点通知查看这一批收到的文件和图片";
+        channel.Description="点通知查看本批文件。可在此单独设置快传的声音和振动。";
+        // Keep normal visibility for the status icon. Android retains the user's
+        // sound and vibration choices once the channel has been created.
+        channel.SetSound(null,null);
+        channel.EnableVibration(false);
         manager.CreateNotificationChannel(channel);
         return manager.GetNotificationChannel(Channel)?.Importance is > NotificationImportance.None;
     }

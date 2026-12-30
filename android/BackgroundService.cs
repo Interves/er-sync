@@ -22,6 +22,7 @@ public sealed class BackgroundService : Service
         var manager = (NotificationManager)context.GetSystemService(NotificationService)!;
         if (!manager.AreNotificationsEnabled()) return false;
         using var channel = new NotificationChannel(Channel, "后台运行", NotificationImportance.Low);
+        channel.Description = "仅显示后台连接状态。关闭此类别仍可后台接收快传。";
         using var requests = new NotificationChannel(Requests, "待处理请求", NotificationImportance.Default);
         channel.SetShowBadge(false);
         channel.EnableVibration(false);
@@ -120,6 +121,9 @@ public sealed class BackgroundService : Service
     Notification Ongoing(string text)
     {
         using var builder = Builder(Channel, text);
+        // Keep the ongoing service out of Android's automatic group for incoming
+        // transfers. Otherwise the service icon can mask a newly arrived receipt.
+        builder.SetGroup("app.berrysync.mobile.background");
         builder.SetCategory(Notification.CategoryService);
         builder.SetShowWhen(false);
         builder.SetOngoing(true);

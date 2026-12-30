@@ -116,7 +116,7 @@ public sealed partial class MainActivity
         Option(panel, sheet, "自动接收设置", AutoSettings);
         Option(panel, sheet, "分类同步", OpenCategorySync);
         Option(panel, sheet, "后台运行", BackgroundSettings);
-        Put(panel, Text("蓝莓同步 2.6.2  ·  仅与已配对的设备通信", 13, Sub), top: 16);
+        Put(panel, Text("蓝莓同步 2.6.3  ·  仅与已配对的设备通信", 13, Sub), top: 16);
     }
 
     ClipboardManager ClipboardServiceManager => (ClipboardManager)GetSystemService(ClipboardService)!;

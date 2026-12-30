@@ -9,21 +9,54 @@ public sealed partial class MainActivity
 {
     const int NotificationPermission = 732;
     bool permissionRequested;
+    Action? refreshBackgroundPanel;
 
     void BackgroundSettings()
     {
-        bool enabled = session.Background;
-        var panel = Description((enabled ? "已开启" : "已关闭") + " · 仅连接已配对设备\n\n" +
-            "切换应用或锁屏时继续检查同步。「自动接收设置」也会在后台生效。手动接收时，解锁后可在通知中接收、另存为或拒绝。后台运行会增加耗电，系统休眠或限制联网时可能延迟。\n\n" +
-            "不想看到常驻提示，可在下方关闭「后台运行」通知类别。请保留「快传接收完成」「待处理请求」和应用总通知开关。隐藏后可在这里停止后台运行。");
+        var panel = Box();
         var dialog = Sheet("后台运行", panel);
-        if (enabled)
-            Option(panel, dialog, "关闭后台运行", () => { DisableBackground(); Notice("已关闭后台运行"); }, danger: true);
-        else if (!session.HasDevices) Option(panel, dialog, "先连接设备", () => PickDevice(), true);
-        else Option(panel, dialog, "开启后台运行", RequestBackground, true);
-        Option(panel, dialog, "隐藏或显示常驻通知", ()=>NotificationChannelSettings(BackgroundService.Channel));
-        Option(panel, dialog, "快传完成通知设置", ()=>NotificationChannelSettings(QuickReceipts.Channel));
-        Option(panel, dialog, "系统通知设置", NotificationSettings);
+        void Draw()
+        {
+            if (stopped || !dialog.IsShowing) return;
+            panel.RemoveAllViews();
+            bool enabled = session.Background;
+            Put(panel, Text(enabled ? "后台运行已开启" : "后台运行已关闭", 16, enabled ? Green : Ink, true));
+            Put(panel, Text("切换应用或锁屏后继续同步和接收快传。省电设置可能影响连接。", 13, Sub), top: 5);
+            if (!enabled)
+            {
+                if (!session.HasDevices) Option(panel, dialog, "先连接设备", () => PickDevice(), true);
+                else Option(panel, dialog, "开启后台运行", RequestBackground, true);
+            }
+            if (BackgroundService.Allowed(this))
+            {
+                var manager = (NotificationManager)GetSystemService(NotificationService)!;
+                bool receipts = QuickReceipts.Enabled(this);
+                using var running = manager.GetNotificationChannel(BackgroundService.Channel);
+                using var received = manager.GetNotificationChannel(QuickReceipts.Channel);
+                bool hidden = running?.Importance == NotificationImportance.None;
+                Put(panel, Text("状态栏提醒", 15, Ink, true), top: 18);
+                Put(panel, Text(hidden ? "已关闭常驻通知。快传完成和待处理请求可单独提醒。" :
+                    "想平时不留图标，只需在系统中关闭「后台运行」通知。保留总通知和「待处理请求」。", 13, Sub), top: 5);
+                Put(panel, ButtonText(hidden ? "显示常驻通知" : "隐藏常驻图标",
+                    () => NotificationChannelSettings(BackgroundService.Channel)), Fill, 46, top: 9);
+                bool low = received?.Importance is NotificationImportance.Min or NotificationImportance.Low;
+                bool quiet = low || received?.Sound == null && received?.ShouldVibrate() != true;
+                string state = !receipts ? "已关闭" : quiet ? "静音" : "已开启";
+                Put(panel, ButtonText("快传接收完成 · " + state, () => NotificationChannelSettings(QuickReceipts.Channel)), Fill, 46, top: 8);
+                // The global "hide silent icons" preference is private to notification listeners.
+                bool iconHidden = received?.Importance == NotificationImportance.Min;
+                Put(panel, Text(!receipts ? "请开启「快传接收完成」，才能收到文件提醒。" :
+                    iconHidden ? "此类别已最小化，请允许快传通知在状态栏显示。" :
+                    quiet ? "如看不到快传图标，请检查系统是否隐藏了静默通知图标。" :
+                    "想安静收件，可关闭该类别的声音和振动，保留状态栏图标。", 13, !receipts || iconHidden ? Red : Sub), top: 6);
+            }
+            Put(panel, ButtonText("系统通知设置", NotificationSettings), Fill, 46, top: 10);
+            if (enabled)
+                Option(panel, dialog, "停止后台运行", () => { DisableBackground(); Notice("已关闭后台运行"); }, danger: true);
+        }
+        refreshBackgroundPanel = Draw;
+        dialog.DismissEvent += (_, _) => refreshBackgroundPanel = null;
+        Draw();
     }
 
     void NotificationChannelSettings(string channel)
