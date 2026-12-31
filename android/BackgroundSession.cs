@@ -159,7 +159,7 @@ internal sealed partial class MobileSession
         CancelCheck();
         if (timer == null || Peer == null) return;
         bool pending = Engine.PendingTransfer("") || Engine.Rows.Any(r => r.Queued);
-        int seconds = ConnectionTiming.PrimarySeconds(failures, pending, Peer.Connected, Visible);
+        int seconds = ConnectionTiming.PrimarySeconds(failures, pending, Peer.Connected, Visible, networkWatch?.Disconnected == true);
         nextCheck = new CancellationTokenSource();
         _ = WaitForCheck(seconds, nextCheck.Token);
     }
@@ -192,13 +192,13 @@ internal sealed partial class MobileSession
             if(reconnect) { reconnect=false; target.Cancel(); fast=false; }
             var options = Options;
             var before = Engine.Quick.Incoming;
-            var previousText = Engine.Clips.Messages;
+            var previousText = Engine.Clips.ReceivedFrom("");
             var revision = copyRevision;
             bool quickOnly=fast && target.Connected;
             if(!quickOnly) CancelCheck();
             using var round = CancellationTokenSource.CreateLinkedTokenSource(timer.Token);
             processing = round;
-            Updated?.Invoke();
+            if (Visible) Updated?.Invoke();
             try
             {
                 await Engine.PollConnectedAsync(target,WakePrimary,quickOnly);

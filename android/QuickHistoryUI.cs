@@ -10,7 +10,7 @@ public sealed partial class MainActivity
         var history = engine.Quick.History;
         var items = history.Items;
         var index = new HistorySearch(items);
-        var panel = Description(items.Length == 0 ? "暂无快传记录。" : $"仅保存在本机，最多保留 {QuickHistory.Limit} 条。点击记录查看详情。");
+        var panel = Description(items.Length == 0 ? "暂无快传记录。" : $"本机最近 {items.Length} 条记录（最多 {QuickHistory.Limit} 条）\n" + QuickHistory.Totals(items, Size));
         var dialog = Sheet("快传历史", panel);
         if (history.StorageError) Put(panel, Text("本机记录读写失败，部分记录可能未保存。", 13, Red), top: 8);
         var search=new EditText(this){Hint="文件名、设备、日期或类型",TextSize=15};
@@ -85,6 +85,7 @@ public sealed partial class MainActivity
             var item0=batch[0];
             var source=item0.DeviceName=="" ? "" : item0.DeviceName+" · ";
             var panel = Description($"{source}已接收 {batch.Length} 个文件  ·  {Size(batch.Sum(item => item.Size))}\n{item0.Utc.ToLocalTime():yyyy/MM/dd HH:mm:ss}");
+            if(item0.Stats.Milliseconds > 0) Put(panel,Text(item0.Stats.Timing(Size),13,Sub),top:4);
             var dialog = receiptDialog = Sheet("快传详情", panel);
             dialog.DismissEvent+=(_,_)=>{ if(receiptDialog==dialog) receiptDialog=null; };
             var pictures=batch.Where(i=>ImageCache.Image(i.Name)).Select(i=>i.LocalPath).ToArray();
@@ -97,6 +98,7 @@ public sealed partial class MainActivity
     void HistoryDetails(QuickRecord item, Action closeList, bool fromNotice=false)
     {
         var panel = Description(item.Name + "\n" + HistoryCaption(item));
+        if (item.Stats.Milliseconds > 0) Put(panel, Text(item.Stats.Summary(Size), 14, Blue), top: 8);
         var detail = Sheet("快传详情", panel);
         if(fromNotice)
         {

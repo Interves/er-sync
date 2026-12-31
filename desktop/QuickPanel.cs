@@ -108,7 +108,8 @@ public partial class MainWindow
             var action = new TextBlock { Text = card.Action + "  ›", Margin = new Thickness(10,0,0,0) };
             DockPanel.SetDock(action, Dock.Right);
             row.Children.Add(action);
-            row.Children.Add(new TextBlock { Text = card.Heading + "  ·  " + card.Job.Files[0].Name,
+            row.Children.Add(new TextBlock { Text = card.Heading + "  ·  " +
+                (card.Job.State == QuickState.Transferring ? FileView.Size((long)card.Job.Speed) + "/s  ·  " : "") + card.Job.Files[0].Name,
                 TextTrimming = TextTrimming.CharacterEllipsis });
             button.Content = row;
             button.ToolTip = card.Summary;

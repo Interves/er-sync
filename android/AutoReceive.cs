@@ -85,12 +85,12 @@ internal sealed partial class MobileSession
 
     }
 
-    async Task HandleIncoming(object target, ReceiveOptions initial, QuickJob? before, ClipMessage[] previousText, long revision, CancellationToken cancel,string id="")
+    async Task HandleIncoming(object target, ReceiveOptions initial, QuickJob? before, Guid previousText, long revision, CancellationToken cancel,string id="")
     {
         if (cancel.IsCancellationRequested || Link(id) != target || Pairing || (!Background && !Visible)) return;
         var latest = Engine.Clips.Incoming;
         if(latest?.Device!=id) latest=null;
-        bool preferText = initial.Text && For(id).Text && latest != null && !previousText.Contains(latest);
+        bool preferText = initial.Text && For(id).Text && latest != null && latest.Id != previousText && latest.Id == Engine.Clips.ReceivedFrom(id);
         if(preferText && latest!=null) ApplyText(latest,id,revision);
         var job = Engine.Quick.Incoming;
         if (job == null || job.Device!=id) return;

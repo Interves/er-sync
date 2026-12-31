@@ -225,8 +225,12 @@ internal static class LiveChecks
             for(int n=0;n<100 && host.Quick.Incoming?.Interrupted!=true;n++) await Task.Delay(20);
             check(client.Quick.Outgoing?.Interrupted==true && host.Quick.Incoming!.Files[1].Saved==1024*1024 &&
                 !File.Exists(Path.Combine(saved,"resume.bin")),"disconnected quick transfer keeps a private complete-block checkpoint");
+            long elapsedBeforeResume=client.Quick.Outgoing!.ElapsedMs;
             await client.PollConnectedAsync(link,Signal);
-            check(host.Quick.Incoming?.State==QuickState.Completed && tail!=null && client.Quick.Outgoing!.StartedAt==1024*1024+bytes.Length &&
+            check(elapsedBeforeResume>0 && client.Quick.Outgoing!.Stats.Milliseconds>=elapsedBeforeResume &&
+                client.Quick.Outgoing.Stats.Bytes==bytes.Length+data.Length && host.Quick.Incoming!.Stats.Count==2,
+                "resume preserves active time and counts each payload byte once");
+            check(host.Quick.Incoming?.State==QuickState.Completed && tail!=null && client.Quick.Outgoing!.Skipped==1024*1024+bytes.Length &&
                 File.ReadAllBytes(Path.Combine(saved,"resume.bin")).SequenceEqual(data) &&
                 Directory.GetFiles(saved,"start*.txt").Length==1,"reconnection skips installed files and verified prefix, with no duplicates");
             server.Forget();

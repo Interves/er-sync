@@ -78,7 +78,7 @@ public sealed partial class MainActivity : Activity
         session.Updated += OnCheck;
         engine.Quick.Sent += OnSent;
         engine.Changed += RefreshSoon;
-        engine.Progress += Progress;
+        engine.SyncProgress += Progress;
         session.Visibility(true);
         _ = WatchQuick(loop.Token);
         if (peer == null && engine.Rows.Any(r => r.LocalBound && r.Status != Status.Paused))
@@ -96,7 +96,7 @@ public sealed partial class MainActivity : Activity
             session.Updated -= OnCheck;
             engine.Quick.Sent -= OnSent;
             engine.Changed -= RefreshSoon;
-            engine.Progress -= Progress;
+            engine.SyncProgress -= Progress;
             session.Visibility(false);
         }
         receiptDialog?.Dismiss();
@@ -171,7 +171,7 @@ public sealed partial class MainActivity : Activity
         });
     }
 
-    void Progress(string id, long bytes, long total)
+    void Progress(string id, long bytes, long total, long ms)
     {
         long now = SystemClock.ElapsedRealtime();
         if (stopped || (bytes != total && now - Interlocked.Read(ref progressStamp) < 150)) return;
@@ -181,7 +181,8 @@ public sealed partial class MainActivity : Activity
             if (stopped || (!polling && !editing)) return;
             string? name = engine.Rows.FirstOrDefault(r => r.Id == id)?.Name;
             string percent = total <= 0 ? "" : $"{100d * bytes / total:0}%  ·  ";
-            progressLabel = $"{percent}{Size(bytes)} / {Size(total)}   {name}";
+            var rate = new TransferStats(1, bytes, ms).LiveRate(Size);
+            progressLabel = $"{percent}{rate}  {Size(bytes)} / {Size(total)}   {name}";
             ShowConnection();
         });
     }

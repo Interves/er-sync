@@ -60,6 +60,7 @@ if(args.Length==2 && args[0]=="--emulator")
     host.Forget();
     return;
 }
+SupportChecks.Run(Assert);
 var token=Transport.Pair(invitation,"测试手机");
 var link=new Transport(token);
 Assert(host.Peer=="测试手机","TLS pairing with persistent device name");
@@ -152,9 +153,13 @@ var bulk=Path.Combine(files2,"大文件.bin"); var bytes=new byte[4*1024*1024+39
 File.WriteAllBytes(bulk,bytes); File.WriteAllBytes(second,[]);
 await phone.AddAsync([bulk,second]); await Poll();
 int ticks=0; win.Progress+=(i,n,t)=>ticks++;
+long transferred=0;
+win.SyncProgress+=(_,n,t,ms)=>{ if(n==t && ms>0) transferred+=n; };
 foreach(var row in win.Rows) await win.DownloadAsync(row.Id,files1);
 await Poll();
 Assert(ticks>=2 && File.ReadAllBytes(Path.Combine(files1,"大文件.bin")).SequenceEqual(bytes) && new FileInfo(Path.Combine(files1,"不同名称.md")).Length==0,"phone offers, multi-file download, binary and empty files, progress");
+Assert(transferred==bytes.Length && win.Rows.Concat(phone.Rows).All(r => r.LastSync.Milliseconds>0 &&
+    r.LastSync.Bytes==r.PcSize),"sync speed events and per-file timing cover successful transfers in both directions");
 var small=win.Rows.Single(row=>row.PcSize==0);
 Assert(win.CategorySyncEnabled && phone.CategorySyncEnabled, "category sync defaults to enabled");
 await win.SetCategorySyncAsync(false);
@@ -253,6 +258,16 @@ Assert(File.ReadAllBytes(Path.Combine(files1,"大文件 (1).bin")).SequenceEqual
 await Poll();
 Assert(Unchanged(win) && Unchanged(phone) && !File.Exists(Path.Combine(files1,"大文件 (2).bin")),"one-off use of bound sources preserves both catalogs and never replays");
 var receipts=new QuickHistory(a).Items;
+Assert(receipts.Where(r=>r.Incoming).All(r=>r.Stats.Count==2 && r.Stats.Bytes==bytes.Length && r.Stats.Milliseconds>0) &&
+       receipts.Single(r=>r.State==QuickState.Cancelled).Stats.Milliseconds==0 &&
+       QuickHistory.Totals(receipts,n=>n.ToString()).Contains("已接收 2 个"),
+       "batch timing survives reopening history; totals count only completed files");
+var legacyFolder=Folder("history-before-stats");
+var encodedHistory=File.ReadAllBytes(Path.Combine(a,"quick-history.bin"));
+File.WriteAllBytes(Path.Combine(legacyFolder,"quick-history.bin"),encodedHistory.Take(encodedHistory.Length-4-20*receipts.Length).ToArray());
+var oldHistory=new QuickHistory(legacyFolder);
+Assert(!oldHistory.StorageError && oldHistory.Items.Length==receipts.Length && oldHistory.Items.All(r=>r.Stats.Milliseconds==0),
+    "history without timing loads with no invented speed or duration");
 Assert(receipts.Length==4 && receipts.Count(r=>r.State==QuickState.Cancelled)==1 && receipts.Count(r=>r.State==QuickState.Completed && File.Exists(r.LocalPath))==3 &&
     receipts.Any(r=>r.Incoming && r.Name=="大文件 (1).bin" && r.LocalPath==Path.Combine(files1,r.Name)),"quick history persists real auto-renamed paths and directions");
 await phone.Quick.SendAsync([bulk]); await Poll();

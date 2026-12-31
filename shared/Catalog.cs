@@ -61,6 +61,7 @@ internal enum Recovery : byte { Normal, Paused, Resuming, Offered }
 
 internal sealed class Entry
 {
+    internal TransferStats LastSync; // Session only, never part of the pairing or catalog format.
     public Recovery RecoveryState;
     public bool Paused => RecoveryState == Recovery.Paused;
     public Ticket Info=new();
@@ -75,6 +76,7 @@ internal sealed class Entry
     public void Remove()
     {
         // Keep a tombstone so an offline peer cannot resurrect an old binding.
+        LastSync=default;
         Info=new Ticket {Id=WireId, Deleted=true}; There=new(); Path=Message=FailedAt="";
         RecoveryState=Recovery.Normal;
     }

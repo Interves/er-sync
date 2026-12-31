@@ -58,9 +58,50 @@ public sealed class QuickJob
     internal string CacheFolder = "", Subfolder = "", BaseFolder="";
     internal Action? CheckFolder;
     internal bool Interrupted;
-    internal long StartedAt;
+    long activeTicks, started, sampleStart, sampleBytes;
+    internal long Skipped;
+    internal long ElapsedMs { get; private set; }
+    internal TransferStats Stats => State == QuickState.Completed ? new(Files.Length, Total, ElapsedMs) : default;
+
+    // Only measure accepted transfers. Waiting for a person or a reconnect is idle time.
+    internal void StartTiming()
+    {
+        started = sampleStart = Stopwatch.GetTimestamp();
+        sampleBytes = Skipped = Bytes = 0;
+    }
+
+    internal void PauseTiming()
+    {
+        if (started != 0)
+        {
+            activeTicks += Stopwatch.GetTimestamp() - started;
+            started = 0;
+            ElapsedMs = Math.Max(1, (long)Math.Round(activeTicks * 1000d / Stopwatch.Frequency));
+        }
+        Speed = 0;
+    }
+
+    internal void Advance(int count)
+    {
+        Bytes += count;
+        long now = Stopwatch.GetTimestamp();
+        if (now - sampleStart < Stopwatch.Frequency) return;
+        Speed = (Bytes - Skipped - sampleBytes) * (double)Stopwatch.Frequency / (now - sampleStart);
+        sampleStart = now;
+        sampleBytes = Bytes - Skipped;
+    }
+
     public bool Finished => State >= QuickState.Completed;
-    internal QuickJob Snapshot() => (QuickJob)MemberwiseClone();
+    internal QuickJob Snapshot()
+    {
+        var copy = (QuickJob)MemberwiseClone();
+        if (started == 0) return copy;
+        long now = Stopwatch.GetTimestamp();
+        copy.ElapsedMs = (long)((activeTicks + now - started) * 1000d / Stopwatch.Frequency);
+        if (sampleStart == started || now - sampleStart > Stopwatch.Frequency * 2)
+            copy.Speed = (Bytes - Skipped - sampleBytes) / Math.Max(.001, (now - sampleStart) / (double)Stopwatch.Frequency);
+        return copy;
+    }
 }
 
 // A batch is a one-shot offer, not a sync entry. A poll exchanges the two offers
@@ -140,6 +181,16 @@ public sealed partial class QuickTransfer
         get { lock(gate) return queue.Where(b=>b.Job!=null).Select(b=>b.Job!.Snapshot()).ToArray(); }
     }
     internal int QueueCount { get { lock(gate) return queue.Count; } }
+    internal bool Active { get { lock(gate) return queue.Count!=0 || incoming is { Finished:false }; } }
+    internal bool PendingFor(string device)
+    {
+        lock(gate)
+        {
+            if (incoming is { Finished:false } && incoming.Device==device) return true;
+            foreach(var batch in queue) if(batch.Device==device) return true;
+            return false;
+        }
+    }
     internal bool HasOutgoing(string device) {lock(gate) return queue.Any(b=>b.Device==device);}
     internal QuickJob? FindOutgoing(string id)
     {
@@ -302,7 +353,9 @@ public sealed partial class QuickTransfer
         {
             if (j.Finished) return;
             Discard(j);
-            j.State = state; j.Speed = 0; j.Interrupted=false;
+            j.PauseTiming();
+            j.State = state; j.Interrupted=false;
+            if (state == QuickState.Completed) j.Bytes = j.Total;
             j.Message = detail != "" ? detail : state switch
             {
                 QuickState.Completed => $"已{(j == incoming ? "接收" : "发送")} {j.Files.Length} 个文件",
@@ -425,10 +478,10 @@ public sealed partial class QuickTransfer
             }
             if(!j.Finished) j.State=QuickState.Transferring;
             j.Interrupted=false;
-            j.StartedAt=j.Bytes=0;
+            j.StartTiming();
         }
-        var clock = Stopwatch.StartNew();
-        var buffer = new byte[Block];
+        // No file can use more than its own length. Full wire blocks stay 1 MiB.
+        var buffer = new byte[(int)Math.Max(1, Math.Min(Block, j.Files.Max(f => f.Size)))];
         var renamed = new List<string>();
         int completed = 0;
         try
@@ -449,11 +502,11 @@ public sealed partial class QuickTransfer
                     if(offset < -1 || offset>file.Size || offset>0 && offset%Block!=0)
                         throw new InvalidDataException("续传位置无效");
                     long saved=offset==-1 ? file.Size : offset;
-                    lock(gate) { j.Bytes+=saved; j.StartedAt+=saved; }
+                    lock(gate) { j.Bytes+=saved; j.Skipped+=saved; }
                     if(offset==-1) {file.Delivered=true; completed++;continue;}
                 }
-                var signal = batch != null ? Send(j, file, batch[completed], buffer, clock, r, w,offset)
-                    : Receive(j, file, buffer, clock, renamed, r, w,offset,resume);
+                var signal = batch != null ? Send(j, file, batch[completed], buffer, r, w,offset)
+                    : Receive(j, file, buffer, renamed, r, w,offset,resume);
                 if (signal != Signal.Continue)
                 {
                     string text = signal == Signal.Cancel ? "快传已取消" : "快传失败，请检查源文件是否变化、保存权限及空间";
@@ -474,7 +527,7 @@ public sealed partial class QuickTransfer
                 if(Stopped(j)) End(j,QuickState.Cancelled);
                 else
                 {
-                    j.Interrupted=true; j.Speed=0;
+                    j.PauseTiming(); j.Interrupted=true;
                     j.State=batch==null ? QuickState.Accepted : QuickState.Waiting;
                     j.Message="连接中断，等待恢复后续传";
                 }
@@ -488,17 +541,13 @@ public sealed partial class QuickTransfer
         }
     }
 
-    void Advance(QuickJob j, int bytes, Stopwatch clock)
+    void Advance(QuickJob j, int bytes)
     {
         if (j.Device=="") touch();
-        lock (gate)
-        {
-            j.Bytes += bytes;
-            j.Speed = (j.Bytes-j.StartedAt) / Math.Max(.001, clock.Elapsed.TotalSeconds);
-        }
+        lock (gate) j.Advance(bytes);
     }
 
-    Signal Send(QuickJob j, QuickFile file, QuickSource source, byte[] buffer, Stopwatch clock, BinaryReader r, BinaryWriter w,long offset)
+    Signal Send(QuickJob j, QuickFile file, QuickSource source, byte[] buffer, BinaryReader r, BinaryWriter w,long offset)
     {
         Stream input;
         try { input = source.Open(); }
@@ -535,7 +584,7 @@ public sealed partial class QuickTransfer
                 catch { Put(w, Signal.Error); return Signal.Error; }
                 bool text=w.BaseStream is BerryStream {Priority:true} && Clips.PendingFor(j.Device)!=null;
                 w.Write((byte)(text ? Signal.Text : Signal.Continue)); w.Write(buffer, 0, count); w.Flush();
-                Advance(j, count, clock);
+                Advance(j, count);
                 var signal = Get(r);
                 if(signal==Signal.Text) Clips.PriorityExchange(true,r,w,j.Device);
                 else if (signal != Signal.Continue) return signal;
@@ -545,7 +594,7 @@ public sealed partial class QuickTransfer
         }
     }
 
-    Signal Receive(QuickJob j, QuickFile file, byte[] buffer, Stopwatch clock, List<string> renamed, BinaryReader r, BinaryWriter w,long offset,bool resume)
+    Signal Receive(QuickJob j, QuickFile file, byte[] buffer, List<string> renamed, BinaryReader r, BinaryWriter w,long offset,bool resume)
     {
         var temp = file.Partial ??= Path.Combine(root, "receive-" + Guid.NewGuid().ToString("N") + ".part");
         bool preserve=false;
@@ -586,7 +635,7 @@ public sealed partial class QuickTransfer
                     if (Stopped(j)) throw new OperationCanceledException();
                     output ??= new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536);
                     output.Write(buffer, 0, count); sha.AppendData(buffer, 0, count);
-                    Advance(j, count, clock);
+                    Advance(j, count);
                     if(left!=0) file.Saved+=count;
                     if (left == 0)
                     {

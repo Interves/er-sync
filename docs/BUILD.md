@@ -26,6 +26,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build-android.ps1
 - 初次完整构建会在当前用户的 `%LOCALAPPDATA%\BlueberrySync\Signing` 下创建自己的签名文件，口令由 Windows DPAPI 保护。请自行妥善备份，不要上传。自签构建通常无法直接覆盖其他签名的安装包，建议用模拟器测试。
 - 模拟器包使用 `-Runtime android-x64`，输出到 `.build/android-x64`。请勿同时构建两个 Android 架构。
 
+## 版本和更新
+
+- Windows 读取项目版本，Android 读取安装包版本。正式发布使用 v主版本.次版本.修订号 标签，每次只上传改动平台的安装包。每个平台的正式版本号应递增。
+- 更新检查会按平台识别 ErSync-Windows.zip 和 ErSync-Android-arm64.apk，跳过草稿和预发布版本。升级 Windows 首次安装引导里的下载链接时，请将 ShowWelcome 中的版本指向已发布或同批发布的 Android 正式版。
+- 完整 Android 打包会重新构建，保证压缩程序集与启动索引匹配。仅编译检查仍使用增量构建。
+
 ## 验证
 
 ```powershell

@@ -11,6 +11,13 @@ internal sealed partial class MobileSession
     sealed class LanCallback(MobileSession owner) : ConnectivityManager.NetworkCallback
     {
         string? last;
+        readonly HashSet<Network> available = new();
+        internal volatile bool Disconnected;
+        public override void OnAvailable(Network network)
+        {
+            available.Add(network);
+            Disconnected = false;
+        }
         readonly long registered=Android.OS.SystemClock.ElapsedRealtime();
         public override void OnLinkPropertiesChanged(Network network,LinkProperties links)
         {
@@ -19,7 +26,12 @@ internal sealed partial class MobileSession
             last=signature;
             if(previous!=signature && (previous!=null || Android.OS.SystemClock.ElapsedRealtime()-registered>1000)) owner.main.Post(()=>owner.NetworkChanged(this));
         }
-        public override void OnLost(Network network) { last=""; }
+        public override void OnLost(Network network)
+        {
+            available.Remove(network);
+            Disconnected = available.Count == 0;
+            last = "";
+        }
     }
 
     void MonitorNetwork(bool active)

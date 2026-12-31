@@ -42,10 +42,10 @@ internal sealed partial class MobileSession
             var job=Engine.Quick.Incoming;
             if(job?.Device==id) seenJob[id]=job;
             var last=Engine.Clips.ReceivedFrom(id);
-            bool fresh=last!=Guid.Empty && (!seenText.TryGetValue(id,out var old) || old!=last);
+            seenText.TryGetValue(id,out var old);
             seenText[id]=last;
             var options=For(id);
-            await HandleIncoming(target,options,before,fresh?[]:Engine.Clips.Messages,copyRevision,timer.Token,id);
+            await HandleIncoming(target,options,before,old,copyRevision,timer.Token,id);
         }
         catch(System.OperationCanceledException) { }
         catch(Exception){Feedback("自动处理未完成，请查看快传或收件箱",true);}

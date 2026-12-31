@@ -119,7 +119,17 @@ public partial class MainWindow
         sheet.Command("分类同步", OpenCategorySync);
         sheet.Command("快传浮标与图标拖放", CornerSettings);
         sheet.Command("资源管理器右键快传", ShellSettings);
-        sheet.Note(App.DisplayName + " 2.6.1  ·  仅与已配对的设备通信");
+        var footer = sheet.Add(new Grid { Margin = new Thickness(0,14,0,0) });
+        footer.ColumnDefinitions.Add(new ColumnDefinition());
+        footer.ColumnDefinitions.Add(new ColumnDefinition());
+        var diagnose = new Button { Content = "连接诊断", Margin = new Thickness(0,0,4,0), Style = (Style)FindResource("Action") };
+        var update = new Button { Content = "检查更新 · " + CurrentVersion, Margin = new Thickness(4,0,0,0), Style = diagnose.Style,
+            ToolTip = "点击后连接 GitHub，检查 Windows 正式版" };
+        diagnose.Click += (_,_) => { sheet.Close(); Diagnose(); };
+        update.Click += (_,_) => { sheet.Close(); CheckUpdates(); };
+        Grid.SetColumn(update,1);
+        footer.Children.Add(diagnose);
+        footer.Children.Add(update);
         sheet.ShowDialog();
     }
 

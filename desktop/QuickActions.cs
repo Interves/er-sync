@@ -77,8 +77,9 @@ public partial class MainWindow
         public string Summary => job.State switch
         {
             _ when job.Interrupted => $"{FileView.Size(job.Bytes)} / {FileView.Size(job.Total)} · 重连后继续",
-            QuickState.Transferring => $"{FileView.Size(job.Bytes)} / {FileView.Size(job.Total)}   ·   {FileView.Size((long)job.Speed)}/s   ·   {job.Files.Length} 个文件",
-            QuickState.Completed => job.Message + "   ·   " + FileView.Size(job.Total) + (incoming ? job.CacheOnly ? "   ·   临时图片缓存" : "   ·   " + job.Folder : ""),
+            QuickState.Transferring => $"{FileView.Size(job.Bytes)} / {FileView.Size(job.Total)}   ·   {FileView.Size((long)job.Speed)}/s   ·   {TransferStats.Duration(job.ElapsedMs)}",
+            QuickState.Completed => job.Message + "   ·   " + FileView.Size(job.Total) +
+                (job.ElapsedMs > 0 ? "   ·   " + job.Stats.Timing(FileView.Size) : "") + (incoming ? job.CacheOnly ? "   ·   临时图片缓存" : "   ·   " + job.Folder : ""),
             _ when job.Finished => job.Message,
             _ => $"{job.Files.Length} 个文件   ·   {FileView.Size(job.Total)}   ·   {job.Files[0].Name}"
         };
@@ -121,7 +122,7 @@ public partial class MainWindow
         var old = strip.Content as QuickCard;
         int count=incoming ? 0 : engine.Quick.QueueCount;
         if (old?.Job.Id == job.Id && old.Job.State == job.State && old.Count==count &&
-            (job.Finished || old.Job.Bytes == job.Bytes && old.Job.Speed == job.Speed && old.Online == IsOnline(job.Device))) return;
+            (job.Finished || old.Job.Bytes == job.Bytes && old.Job.Speed == job.Speed && old.Job.ElapsedMs / 1000 == job.ElapsedMs / 1000 && old.Online == IsOnline(job.Device))) return;
         var card = new QuickCard(job, incoming, IsOnline(job.Device)) {Count=count};
         if(incoming)
         {
@@ -330,6 +331,7 @@ public partial class MainWindow
                 if(job.HasCachedImages) sheet.Note("图片在临时缓存中保留 7 天，右键图片可定位文件。");
                 if (card.Incoming && !job.CacheOnly && job.Folder != "") sheet.Note("保存到：" + job.Folder + "\n同名文件自动重命名。");
                 if (job.Finished) sheet.Note(job.Message);
+                if (job.Stats.Milliseconds > 0) sheet.Note(job.Stats.Summary(FileView.Size));
                 else sheet.Note("本次快传不会建立绑定，传输进度和取消操作请查看主窗口的快传任务条。");
                 if (card.Incoming && job.State == QuickState.Completed)
                 {

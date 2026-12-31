@@ -116,6 +116,7 @@ public partial class MainWindow
         var r = item.Row;
         var dialog = new Sheet(this, item.StateText);
         dialog.Note(item.Hint);
+        if (r.LastSync.Milliseconds > 0) dialog.Note(r.LastSync.SyncSummary(FileView.Size));
         dialog.Card("电脑", !r.LocalBound ? "尚未绑定" : r.DisplayPath, !r.LocalBound ? "请选择电脑文件" :
             r.LocalMissing ? "原文件不存在" : FileView.Meta(r.PcSize, r.PcTime));
         dialog.Card("手机", !r.RemoteBound ? "尚未绑定" : r.PhoneName, !r.RemoteBound ? "请在手机上下载或绑定已有文件" :

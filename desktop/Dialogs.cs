@@ -194,8 +194,16 @@ public partial class MainWindow
                 hint.Text = "二维码已过期，请点击刷新。";
             }
         };
+        pairingCodeVisible = true;
+        ShowWelcome();
         try { Update(); timer.Start(); dialog.ShowDialog(); }
-        finally { timer.Stop(); if(direct) Devices.CancelInvite(); else server.CancelInvite(); }
+        finally
+        {
+            timer.Stop();
+            if(direct) Devices.CancelInvite(); else server.CancelInvite();
+            pairingCodeVisible = false;
+            ShowWelcome();
+        }
         if (direct)
         {
             if(Devices.Peers.FirstOrDefault(p=>!old.Contains(p.Id)) is { } added) ChooseDevice(added.Id);

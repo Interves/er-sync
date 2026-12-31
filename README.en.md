@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Interves/er-sync/releases/download/v2.6.1/ErSync-Windows.zip"><img src="docs/images/windows-download.svg" width="148" alt="Download Windows 2.6.1 ZIP"></a>
-  <a href="https://github.com/Interves/er-sync/releases/download/v2.6.3/ErSync-Android-arm64.apk"><img src="docs/images/android-download.svg" width="148" alt="Download Android 2.6.3 APK"></a>
+  <a href="https://github.com/Interves/er-sync/releases/download/v2.7.0/ErSync-Windows.zip"><img src="docs/images/windows-download.svg" width="148" alt="Download Windows 2.7.0 ZIP"></a>
+  <a href="https://github.com/Interves/er-sync/releases/download/v2.7.0/ErSync-Android-arm64.apk"><img src="docs/images/android-download.svg" width="148" alt="Download Android 2.7.0 APK"></a>
 </p>
 
 <p align="center">
@@ -26,8 +26,8 @@
 
 The app interface is in Simplified Chinese. The labels in parentheses match the buttons in the app.
 
-1. **Install both apps.** Extract the entire [Windows 2.6.1 ZIP](https://github.com/Interves/er-sync/releases/download/v2.6.1/ErSync-Windows.zip) and launch `ErSync.exe`. You need .NET Framework 4.8. Install the [Android 2.6.3 APK](https://github.com/Interves/er-sync/releases/download/v2.6.3/ErSync-Android-arm64.apk) on an ARM64 device running Android 8.0 or later. Each platform has its own release cycle.
-2. **Pair over a trusted LAN.** On Windows, choose Connect devices (连接设备) → Pair a phone for sync (连接同步手机). On Android, tap Scan to pair (扫码配对). You can also enter the single-use pairing code. It expires in five minutes.
+1. **Install both apps.** Extract the entire [Windows 2.7.0 ZIP](https://github.com/Interves/er-sync/releases/download/v2.7.0/ErSync-Windows.zip) and launch `ErSync.exe`. You need .NET Framework 4.8. Install the [Android 2.7.0 APK](https://github.com/Interves/er-sync/releases/download/v2.7.0/ErSync-Android-arm64.apk) on an ARM64 device running Android 8.0 or later. You can also scan the download QR code on the Windows welcome screen with your phone camera.
+2. **Pair over a trusted LAN.** On Windows, click Show pairing code (已安装，显示配对码) or choose Connect devices (连接设备) → Pair a phone for sync (连接同步手机). On Android, tap Scan to pair (扫码配对). You can also enter the single-use pairing code. It expires in five minutes.
 3. **Send a line of text.** Copy a sentence on Windows. Click Send clipboard (发送剪贴板), review the destination and selection, then click the same button again. On Android, tap Copy text (复制文字) and paste it into another app.
 
 You can also pair devices for transfers only. For example, keep your phone synced with your home PC and add an office PC via Add transfer device (添加互传设备). The office PC can exchange files and clipboard items with your phone without seeing your home PC's sync list.
@@ -58,6 +58,8 @@ You can also pair devices for transfers only. For example, keep your phone synce
 
 </details>
 
+Open a record under Quick Transfer history (快传历史) to see the batch size, active transfer time and average speed. Time spent waiting for approval or reconnection is excluded. For synced files, open file details to see the last successful transfer in this session.
+
 ## What happens automatically?
 
 - **Clipboard sharing starts when you press Send.** Android adds the latest copied item to the preview when you return to the Send tab. You can enable the same behavior for the home screen. Automatic collection skips items marked sensitive. Previews stay in memory for five minutes. ErSync does not poll the clipboard in the background. Windows converts clipboard BMPs to PNG before sending.
@@ -69,7 +71,7 @@ You can also pair devices for transfers only. For example, keep your phone synce
 <details>
 <summary>Devices cannot connect, or a transfer stopped</summary>
 
-Check that both devices can reach each other over IPv4. Guest Wi-Fi isolation can block connections. On trusted networks, allow TCP and UDP on port 38769 for the sync pair and 38770 for additional transfer devices. No public port forwarding is needed.
+Open More → Connection diagnostics (更多 → 连接诊断) to check the selected device and local addresses. Check that both devices can reach each other over IPv4. Guest Wi-Fi isolation can block connections. On trusted networks, allow TCP and UDP on port 38769 for the sync pair and 38770 for additional transfer devices. No public port forwarding is needed.
 
 Quick Transfer can resume after a network interruption if both apps are version 2.4 or later and remain running. Resend the batch if either app restarts. File sync transfers whole files.
 
@@ -84,6 +86,8 @@ On Android, open More (更多) → Run in background (后台运行) and allow no
 
 <details>
 <summary>Upgrade ErSync or open a received APK</summary>
+
+Use More → Check for updates (更多 → 检查更新) to look up the latest stable build for this platform. The app queries GitHub releases only on request and opens downloads in your browser. LAN transfers work offline.
 
 On Windows, exit the old version from the system tray before updating. On Android, install the new APK over the current version. Uninstalling clears local records and internal backups.
 

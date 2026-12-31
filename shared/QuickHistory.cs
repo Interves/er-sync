@@ -2,6 +2,33 @@ using System.Text;
 
 namespace Berry;
 
+internal readonly record struct TransferStats(int Count, long Bytes, long Milliseconds)
+{
+    internal static string Duration(long ms) => ms switch
+    {
+        < 100 => "不足 0.1 秒",
+        < 60000 => $"{ms / 1000d:0.0} 秒",
+        _ => $"{ms / 60000} 分 {ms / 1000 % 60} 秒"
+    };
+
+    internal string SyncSummary(Func<long,string> size) =>
+        "最近一次同步 · " + size(Bytes) + " · " + Timing(size);
+
+    internal string LiveRate(Func<long,string> size) => Milliseconds < 100 || Bytes == 0 ? "" :
+        size((long)(Bytes * 1000d / Milliseconds)) + "/s";
+
+    internal string Timing(Func<long,string> size)
+    {
+        if (Milliseconds <= 0) return "";
+        string elapsed = (Milliseconds < 100 ? "耗时" : "耗时 ") + Duration(Milliseconds);
+        string rate = LiveRate(size);
+        return rate == "" ? elapsed : elapsed + " · 平均 " + rate;
+    }
+
+    internal string Summary(Func<long,string> size) => Milliseconds <= 0 ? "" :
+        $"本批 {Count} 个文件 · {size(Bytes)}\n" + Timing(size);
+}
+
 public sealed class QuickRecord(bool incoming, DateTime utc, string name, string localPath, long size, QuickState state, string jobId = "")
 {
     public bool Incoming { get; } = incoming;
@@ -10,6 +37,7 @@ public sealed class QuickRecord(bool incoming, DateTime utc, string name, string
     public string LocalPath { get; } = localPath;
     public long Size { get; } = size;
     public QuickState State { get; } = state;
+    internal TransferStats Stats { get; set; }
     internal string JobId { get; } = jobId;
     public string DeviceName { get; internal set; } = "";
     internal string? DeviceId { get; set; }
@@ -23,7 +51,7 @@ public sealed class QuickRecord(bool incoming, DateTime utc, string name, string
 // Local receipts only. A failed history write must never invalidate a delivered file.
 public sealed class QuickHistory
 {
-    const int Format = 0x51485331, BatchExtension = 0x51484231, DeviceExtension=0x51484431, PeerExtension=0x51485031;
+    const int Format = 0x51485331, BatchExtension = 0x51484231, DeviceExtension=0x51484431, PeerExtension=0x51485031, StatsExtension=0x51485332;
     public const int Limit = 500;
     readonly object gate = new();
     readonly string path;
@@ -85,11 +113,20 @@ public sealed class QuickHistory
                 tag=stream.Length-stream.Position>=4 ? reader.ReadInt32() : 0;
             }
             if(tag==PeerExtension)
+            {
                 foreach(var item in records)
                 {
                     string id=reader.ReadString();
                     if(id=="" || Guid.TryParseExact(id,"N",out _)) item.DeviceId=id;
                 }
+                if(stream.Length-stream.Position >= 4 + count * 20 && reader.ReadInt32()==StatsExtension)
+                    foreach(var item in records)
+                    {
+                        var stats = new TransferStats(reader.ReadInt32(),reader.ReadInt64(),reader.ReadInt64());
+                        if(stats.Count is > 0 and <= 256 && stats.Bytes>=item.Size && stats.Milliseconds>0 &&
+                            item.State==QuickState.Completed) item.Stats = stats;
+                    }
+            }
         }
         catch (Exception) { StorageError = true; }
     }
@@ -103,7 +140,7 @@ public sealed class QuickHistory
                 var now = DateTime.UtcNow;
                 records = job.Files.Select(f => new QuickRecord(incoming, now,
                     f.LocalPath.Length == 0 ? f.Name : store.Name(f.LocalPath), f.LocalPath, f.Size,
-                    f.Delivered ? QuickState.Completed : job.State, keepBatchIds ? job.Id : "") { DeviceName=job.DeviceName, DeviceId=job.Device }).Concat(records).Take(Limit).ToArray();
+                    f.Delivered ? QuickState.Completed : job.State, keepBatchIds ? job.Id : "") { DeviceName=job.DeviceName, DeviceId=job.Device, Stats=job.Stats }).Concat(records).Take(Limit).ToArray();
                 Write();
             }
             catch (Exception) { StorageError = true; }
@@ -136,6 +173,13 @@ public sealed class QuickHistory
             // Local peer IDs survive renaming. Older readers ignore the trailing block.
             writer.Write(PeerExtension);
             foreach(var item in records) writer.Write(item.DeviceId ?? "-");
+            writer.Write(StatsExtension);
+            foreach(var item in records)
+            {
+                writer.Write(item.Stats.Count);
+                writer.Write(item.Stats.Bytes);
+                writer.Write(item.Stats.Milliseconds);
+            }
         }
         if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
         StorageError = false;
@@ -148,7 +192,7 @@ public sealed class QuickHistory
             int index=Array.FindIndex(records,r=>r.Incoming && r.LocalPath==source);
             if(index<0) return;
             var old=records[index];
-            records[index]=new QuickRecord(true,old.Utc,name,target,old.Size,old.State,old.JobId){DeviceName=old.DeviceName,DeviceId=old.DeviceId};
+            records[index]=new QuickRecord(true,old.Utc,name,target,old.Size,old.State,old.JobId){DeviceName=old.DeviceName,DeviceId=old.DeviceId,Stats=old.Stats};
             try { Write(); } catch(Exception) { StorageError=true; }
         }
     }
@@ -157,6 +201,19 @@ public sealed class QuickHistory
     {
         lock (gate) return id.Length == 0 ? [] : records.Where(item => item.JobId == id && item.Incoming &&
             item.State == QuickState.Completed && item.LocalPath != "").ToArray();
+    }
+
+    internal static string Totals(QuickRecord[] items, Func<long,string> size)
+    {
+        int sent=0, received=0;
+        long bytes=0;
+        foreach (var item in items)
+        {
+            if(item.State!=QuickState.Completed) continue;
+            if(item.Incoming) received++; else sent++;
+            bytes += Math.Min(long.MaxValue-bytes,item.Size);
+        }
+        return $"已发送 {sent} 个 · 已接收 {received} 个 · 共 {size(bytes)}";
     }
 
     public void Clear()

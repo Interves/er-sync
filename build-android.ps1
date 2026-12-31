@@ -27,6 +27,8 @@ $bt=Join-Path $AndroidSdk 'build-tools/36.0.0'
 $project=Join-Path $PSScriptRoot 'android/Berry.Android.csproj'
 $extra=@()
 if($CompileOnly){$extra+='-t:Compile'}
+# Always regenerate the assembly store and its native descriptor table together.
+else{$extra+='-t:Rebuild'}
 if($Runtime -eq 'android-x64'){$extra+='-p:DefineConstants=BERRY_TEST_PORT'}
 & $dotnet build $project -c Release -r $Runtime "-p:AndroidSdkDirectory=$AndroidSdk" "-p:JavaSdkDirectory=$env:JAVA_HOME" -p:NuGetAudit=false -p:AndroidSdkBuildToolsVersion=36.0.0 --ignore-failed-sources @extra
 if($LASTEXITCODE){throw 'Android build failed'}

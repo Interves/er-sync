@@ -173,6 +173,7 @@ public sealed partial class Engine
                 var e=byTicket[p.Key]; bool fromPc=p.Value[0]!='F';
                 try
                 {
+                    var timing = Stopwatch.StartNew();
                     var result=fromPc==pc ? Send(e,r,w) : Receive(e,p.Value[0]=='B',r,w);
                     if(result!="") Fail(e,result);
                     else
@@ -182,6 +183,7 @@ public sealed partial class Engine
                             e.There.Hash=e.Here.Hash; e.There.Size=e.Here.Size; e.There.Time=0;
                         }
                         Accept(e);
+                        e.LastSync = new TransferStats(1,e.Here.Size,Math.Max(1,timing.ElapsedMilliseconds));
                     }
                 }
                 catch(Exception ex)
@@ -325,9 +327,16 @@ public sealed partial class Engine
         // Bound the stream by exact offsets, including when TLS returns short reads.
         const int block=1024*1024;
         bool priority=w.BaseStream is BerryStream { Priority:true };
-        byte[] buffer=new byte[65536]; long count=0;
+        byte[] buffer=new byte[(int)Math.Max(1,Math.Min(65536,length))]; long count=0;
         using var sha=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var clock=Stopwatch.StartNew();
+        long reported=0;
+        void ReportProgress()
+        {
+            reported=clock.ElapsedMilliseconds;
+            Progress?.Invoke(id,count,length);
+            SyncProgress?.Invoke(id,count,length,Math.Max(1,reported));
+        }
         while(count<length)
         {
             int size=(int)Math.Min(length-count,buffer.Length);
@@ -342,9 +351,9 @@ public sealed partial class Engine
                 bool remote=r.ReadBoolean();
                 if(local || remote) Clips.PriorityExchange(pc,r,w,"");
             }
-            if(clock.ElapsedMilliseconds>=160) {Touch(); Progress?.Invoke(id,count,length); clock.Restart();}
+            if(clock.ElapsedMilliseconds-reported>=160 && count<length) {Touch(); ReportProgress();}
         }
-        target.Flush(); Progress?.Invoke(id,count,length);
+        target.Flush(); ReportProgress();
         return BitConverter.ToString(sha.GetHashAndReset()).Replace("-","");
     }
 }

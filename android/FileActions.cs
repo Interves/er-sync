@@ -131,6 +131,7 @@ public sealed partial class MainActivity
             Put(panel, path, top: 10);
         }
         if (row.Message.Length > 0) Put(panel, Text(row.Message, 14, Red), top: 10);
+        if (row.LastSync.Milliseconds > 0) Put(panel, Text(row.LastSync.SyncSummary(Size), 13, Blue), top: 10);
         if (row.Queued) Put(panel, Text("已排队，待连接并核对版本后执行。", 14, Blue), top: 10);
         var dialog = Sheet(Presentation(row).Title, panel);
         AddComparison(panel, row);

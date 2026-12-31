@@ -18,14 +18,16 @@ public partial class MainWindow : Window
     readonly Server server;
     readonly List<FileView> visible = new();
     readonly Dictionary<string, FileView> entries = new();
-    readonly ConcurrentDictionary<string, (long done, long total)> transfers = new();
+    readonly ConcurrentDictionary<string, (long done, long total, long ms)> transfers = new();
     readonly DispatcherTimer pulse = new() { Interval = TimeSpan.FromMilliseconds(250) };
     readonly Forms.NotifyIcon tray;
     readonly System.Drawing.Icon icon;
     HashSet<string> alerts = new();
     readonly HashSet<string> activeTransfers = new();
     bool closing, explained, busy, scanning;
-    int dirty = 1, ticks;
+    int dirty = 1;
+    readonly System.Diagnostics.Stopwatch pulseClock = System.Diagnostics.Stopwatch.StartNew();
+    long nextPeer, nextScan = 6000;
     string? lastPeer, lastCompatibility;
     bool? lastOnline;
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -50,7 +52,7 @@ public partial class MainWindow : Window
         engine.TransferUpdated += OnTransferUpdate;
         engine.Clips.PriorityUpdated += OnPriority;
         engine.Devices.Updated += OnPeerTransfer;
-        engine.Progress += OnProgress;
+        engine.SyncProgress += OnProgress;
         server = new Server(folder, engine);
         Devices.SetSyncPeer(server.Peer);
         LoadReceiveSettings(folder);
@@ -194,7 +196,7 @@ public partial class MainWindow : Window
         engine.TransferUpdated -= OnTransferUpdate;
         engine.Clips.PriorityUpdated -= OnPriority;
         engine.Devices.Updated -= OnPeerTransfer;
-        engine.Progress -= OnProgress;
+        engine.SyncProgress -= OnProgress;
         server.Dispose();
         engine.Dispose();
         base.OnClosed(e);
@@ -205,6 +207,7 @@ public partial class MainWindow : Window
         if (closing) return;
         receiptTip?.Close();
         Show();
+        Tick();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
     }
@@ -222,28 +225,45 @@ public partial class MainWindow : Window
             RefreshClipboard();
             UpdateQuick();
             UpdateCornerJob();
+            AdjustPulse();
         }));
     }
 
     void OnChanged() => Interlocked.Exchange(ref dirty, 1);
-    void OnProgress(string id, long done, long total) => transfers[id] = (done, total);
+    void OnProgress(string id, long done, long total, long ms) => transfers[id] = (done, total, ms);
+
+    void AdjustPulse()
+    {
+        // Incoming messages bypass this timer through OnTransferUpdate.
+        int ms = engine.Quick.Active || busy || !transfers.IsEmpty ||
+            quickDialog || refreshQueue != null || refreshClipPanel != null ? 250 :
+            IsVisible && WindowState != WindowState.Minimized ? 1000 : 2000;
+        if (pulse.Interval.TotalMilliseconds != ms) pulse.Interval = TimeSpan.FromMilliseconds(ms);
+    }
 
     void Tick()
     {
         if (closing) return;
-        if (ticks++ % 4 == 0) { UpdatePeer(); corner?.PlaceByTaskbar(); }
+        long now = pulseClock.ElapsedMilliseconds;
+        AdjustPulse();
+        bool updatePeer = now >= nextPeer;
+        if (updatePeer) { nextPeer = now + 1000; UpdatePeer(); corner?.PlaceByTaskbar(); }
         RefreshClipboard();
         UpdateQuick();
         UpdateCornerJob();
-        if (ticks % 24 == 0 && !scanning && !busy && !engine.Online && entries.Count > 0) _ = ScanLocal();
-        foreach (var id in transfers.Keys)
+        if (now >= nextScan)
+        {
+            nextScan = now + 6000;
+            if (!scanning && !busy && !engine.Online && entries.Count > 0) _ = ScanLocal();
+        }
+        if (!transfers.IsEmpty) foreach (var id in transfers.Keys)
             if (transfers.TryRemove(id, out var p))
             {
                 activeTransfers.Add(id);
-                if (entries.TryGetValue(id, out var entry)) entry.Progress(p.done, p.total);
+                if (entries.TryGetValue(id, out var entry)) entry.Progress(p.done, p.total, p.ms);
             }
         if (Interlocked.Exchange(ref dirty, 0) != 0) UpdateRows();
-        if (ticks % 4 == 0)
+        if (updatePeer)
             foreach (var item in entries.Values)
                 if (item.Bar == Visibility.Visible && DateTime.UtcNow - item.LastProgress > TimeSpan.FromSeconds(8)) item.Refresh(item.Row);
     }
@@ -261,6 +281,7 @@ public partial class MainWindow : Window
         string details=server.Peer+"|"+Devices.Selected+"|"+count+"|"+targets.Length+"|"+suggested?.Id+"|"+suggested?.Name;
         if (lastPeer == peer && lastOnline == online && lastCompatibility == mode && lastDeviceInfo==details) return;
         lastDeviceInfo=details;
+        ShowWelcome();
         lastCompatibility = mode;
         if (lastPeer == "" && paired) Report("已成功配对「" + peer + "」。");
         lastPeer = peer;
@@ -349,11 +370,23 @@ public partial class MainWindow : Window
         BuildShelf(matches, rows, settings, q.Length != 0);
         int index = visible.Count;
         UpdatePicking();
-        Empty.Visibility = shelfRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ShowWelcome();
         bool emptyCategory = groupFilter != null && !rows.Any(r => settings.Group(r.Id) == groupFilter);
         EmptyTitle.Text = emptyCategory ? "此分类还没有文件" : entries.Count == 0 ? "把要同步的文件拖到这里" : "没有符合条件的文件";
         EmptyHint.Text = emptyCategory ? "在「全部分类」中用文件的 ⋯ 菜单或多选，将文件移到此分类。" : entries.Count == 0 ? "也可以点击「添加文件」，再到手机端下载或绑定已有文件。" : "切换分类或清除搜索条件后再试。";
         CountText.Text = index == entries.Count ? $"共 {index} 个文件" : $"显示 {index} / {entries.Count} 个文件";
+    }
+
+    bool pairingCodeVisible;
+    void ShowWelcome()
+    {
+        if (engine == null || server == null) return;
+        bool show = !pairingCodeVisible && entries.Count == 0 && groupFilter == null && Query.Text.Length == 0 &&
+            server.Peer.Length == 0 && !Devices.HasPeers;
+        Empty.Visibility = !show && shelfRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Welcome.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (show && DownloadCode.Source == null)
+            DownloadCode.Source = MakeQr(Updates.Download(new Version(2,7,0), true));
     }
 
     void OnFilter(object sender, RoutedEventArgs e) { if (IsInitialized) ApplyFilter(); }

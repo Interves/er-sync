@@ -49,7 +49,8 @@ internal sealed class FileView : INotifyPropertyChanged
     public double Percent { get; private set; }
     public Visibility Bar => progress == null ? Visibility.Collapsed : Visibility.Visible;
     string? progress;
-    public string StateText => progress != null ? "传输中" : Row.Queued ? "等待同步" : Row.Status switch
+    string rate = "";
+    public string StateText => progress != null ? "传输中 · " + rate : Row.Queued ? "等待同步" : Row.Status switch
     {
         Status.Paused => "已暂停",
         Status.Waiting => Row.LocalBound ? "手机未绑定" : "电脑未绑定",
@@ -93,12 +94,12 @@ internal sealed class FileView : INotifyPropertyChanged
         if (row.Status == Status.Synced && !row.Queued || DateTime.UtcNow - LastProgress > TimeSpan.FromSeconds(8)) progress = null;
         Change();
     }
-    internal void Progress(long bytes, long total)
+    internal void Progress(long bytes, long total, long ms)
     {
         LastProgress = DateTime.UtcNow;
         Percent = total <= 0 ? 0 : Math.Min(100, 100d * bytes / total);
-        progress = $"{Size(bytes)} / {Size(total)}";
-        if (bytes >= total) progress = null;
+        progress = bytes >= total ? null : $"{Size(bytes)} / {Size(total)}";
+        if (progress != null) rate = new TransferStats(1,bytes,ms).LiveRate(Size);
         Change();
     }
     internal void Change() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));

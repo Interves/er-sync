@@ -18,11 +18,11 @@ public sealed partial class Engine : IDisposable
     public QuickTransfer Quick { get; }
     public TextCompare Compare { get; }
     public ClipboardRelay Clips { get; } = new();
+    internal long LastContactTicks => Interlocked.Read(ref lastContact);
     public bool Online => !disposed && DateTime.UtcNow.Ticks-Interlocked.Read(ref lastContact)<TimeSpan.FromSeconds(18).Ticks;
     public event Action? Changed;
     internal bool PendingTransfer(string id) => Clips.PendingFor(id)!=null ||
-        Quick.HasOutgoing(id) ||
-        Quick.Incoming is { Finished:false } incoming && incoming.Device==id;
+        Quick.PendingFor(id);
     internal event Action<string>? Ready;
     internal event Action? TransferUpdated;
     // Never do network I/O, or enter the device book, on the UI thread or
@@ -33,6 +33,7 @@ public sealed partial class Engine : IDisposable
         if (ready!=null) ThreadPool.QueueUserWorkItem(_=>ready(device));
     }
     public event Action<string,long,long>? Progress;
+    internal event Action<string,long,long,long>? SyncProgress;
 
     public Engine(string dataDir, Storage store, bool isPc)
     {
@@ -85,7 +86,7 @@ public sealed partial class Engine : IDisposable
             var a=Pc(e); var b=Phone(e);
             string display=e.Path;
             if(e.Path!="") try {display=store.Describe(e.Path);} catch(Exception) { }
-            return new Row {Id=e.Id, WireId=e.WireId, Version=Snapshot(e), Name=e.Here.Bound?e.Here.Name:e.There.Name,
+            return new Row {Id=e.Id, WireId=e.WireId, LastSync=e.LastSync, Version=Snapshot(e), Name=e.Here.Bound?e.Here.Name:e.There.Name,
                 PcName=a.Name, PhoneName=b.Name, PcSize=a.Size, PhoneSize=b.Size, PcTime=a.Time, PhoneTime=b.Time,
                 LocalBound=e.Here.Bound, RemoteBound=e.There.Bound, LocalMissing=e.Here.Missing, RemoteMissing=e.There.Missing,
                 DisplayPath=display, LocalPath=e.Path, Status=State(e), Auto=e.Info.Auto, Queued=e.Info.Request!="",
@@ -261,6 +262,7 @@ public sealed partial class Engine : IDisposable
             foreach(var e in db.Items.Values.ToArray())
             {
                 if(clearList || e.Info.Deleted) { db.Items.Remove(e.Id); continue; }
+                e.LastSync=default;
                 e.RecoveryState=Recovery.Paused;
                 e.Info.Auto=false;
                 e.Info.Revision=Math.Min(e.Info.Revision+1,long.MaxValue/2);

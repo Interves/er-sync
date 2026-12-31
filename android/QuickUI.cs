@@ -132,7 +132,8 @@ public sealed partial class MainActivity
             {
                 UpdateQuick();
                 if(quickResumed) refreshReceived?.Invoke();
-                await Task.Delay(350, stop);
+                // New jobs also arrive through session.Updated, even during the idle delay.
+                await Task.Delay(engine.Quick.Active || refreshJobs != null || refreshReceived != null ? 350 : 1500, stop);
             }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
@@ -336,6 +337,7 @@ public sealed partial class MainActivity
                 if (job.Finished)
                 {
                     Put(card, Text(job.Message, 14, job.State == QuickState.Completed ? Green : Red, true), top: 8);
+                    if (job.Stats.Milliseconds > 0) Put(card, Text(job.Stats.Timing(Size), 13, Sub), top: 4);
                     if (receive)
                     {
                         if (job.Id == session.ImageJob && session.ImageIssue is string issue) Put(card, Text(issue, 13, Red), top: 8);
@@ -361,7 +363,7 @@ public sealed partial class MainActivity
             if (bar != null)
             {
                 bar.Progress = job.Total > 0 ? (int)(1000d * job.Bytes / job.Total) : 0;
-                meter.Text = $"{Size(job.Bytes)} / {Size(job.Total)}  ·  {Size((long)job.Speed)}/s";
+                meter.Text = $"{Size(job.Bytes)} / {Size(job.Total)}  ·  {Size((long)job.Speed)}/s  ·  {TransferStats.Duration(job.ElapsedMs)}";
             }
             else meter.Text = job.Interrupted ? $"等待续传 · {Size(job.Bytes)} / {Size(job.Total)}" : receive ? "等待对方发送…" : Book.Online(job.Device,Connected) ? "等待对方接收…" : "等待设备上线…";
         };

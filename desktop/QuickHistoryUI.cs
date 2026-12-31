@@ -12,6 +12,7 @@ public partial class MainWindow
         var items = history.Items;
         var index = new HistorySearch(items);
         var sheet = new Sheet(this, "快传历史") { Width = 550 };
+        if (items.Length > 0) sheet.Note($"最近 {items.Length} 条记录中，" + QuickHistory.Totals(items, FileView.Size));
         if (history.StorageError) sheet.Note("本机记录读写失败，部分记录可能未保存。");
         var search=sheet.Add(new TextBox {Padding=new Thickness(10,8,10,8),Margin=new Thickness(0,8,0,2),
             BorderBrush=(Brush)FindResource("Line"),ToolTip="按文件名、设备、日期或类型搜索"});
@@ -89,6 +90,7 @@ public partial class MainWindow
     {
         var detail = new Sheet(parent, "快传详情");
         detail.Card(item.Incoming ? "接收文件" : "发送文件", item.Name, HistoryCaption(item));
+        if (item.Stats.Milliseconds > 0) detail.Note(item.Stats.Summary(FileView.Size));
         var path = item.LocalPath;
         if (path.Length == 0) detail.Note("本次快传未保存本地文件。");
         else
