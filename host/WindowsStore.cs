@@ -48,6 +48,21 @@ public sealed class WindowsStore : Storage
         catch (DirectoryNotFoundException) { return null; }
     }
 
+    internal override Stamp? ReceivedMetadata(string path)
+    {
+        string full = Local(path);
+        if (!string.Equals(path, full, StringComparison.OrdinalIgnoreCase)) throw Changed();
+        for (var dir = Directory.GetParent(full); dir != null; dir = dir.Parent)
+            if ((dir.Attributes & FileAttributes.ReparsePoint) != 0) throw Changed();
+        return Metadata(full);
+    }
+
+    internal override void DeleteReceived(string path)
+    {
+        if (ReceivedMetadata(path) == null) throw Changed();
+        File.Delete(path);
+    }
+
     public override Stream OpenRead(string path) => new FileStream(Local(path), FileMode.Open,
         FileAccess.Read, FileShare.Read, 65536, FileOptions.SequentialScan);
 

@@ -21,18 +21,9 @@ public partial class MainWindow
         var pictures=new Button {Content="最近图片",Style=(Style)FindResource("Action")};
         pictures.Click+=(_,_)=>{sheet.Close();ShowRecentPictures();};
         actions.Children.Add(pictures);
-        if (items.Length != 0 || history.StorageError)
-        {
-            var clear=new Button {Content="清空记录",Style=(Style)FindResource("Plain"),
-                HorizontalAlignment=HorizontalAlignment.Right,ToolTip="仅删除本机记录，保留文件"};
-            clear.Click+=(_,_)=>{
-                if (MessageBox.Show(sheet, "清空本机全部快传记录？不会删除文件，也不会影响另一台设备。",
-                    App.DisplayName + " · 清空快传历史", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-                try { history.Clear(); sheet.Close(); Report("已清空本机快传记录，文件已保留。"); }
-                catch (Exception ex) { MessageBox.Show(sheet, ex.Message, "无法清空快传历史"); }
-            };
-            actions.Children.Add(clear);
-        }
+        var manage=new Button {Content="文件管理",Style=(Style)FindResource("Action"),HorizontalAlignment=HorizontalAlignment.Right};
+        manage.Click+=(_,_)=>{sheet.Close(); ManageReceivedFiles();};
+        actions.Children.Add(manage);
         if(items.Length==0) sheet.Note("暂无快传记录。");
         var list = sheet.Add(new StackPanel());
         var more = sheet.Command("显示更多", stay: true);

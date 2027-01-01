@@ -27,6 +27,8 @@ public abstract class Storage
     public abstract Stream OpenRead(string path);
     protected abstract string Parent(string path);
     protected abstract Stamp? Metadata(string path);
+    internal virtual Stamp? ReceivedMetadata(string path) => Metadata(path);
+    internal virtual void DeleteReceived(string path) => throw new NotSupportedException();
     // Write to a new sibling, verify it, call beforePublish immediately before
     // committing, then verify the installed contents before discarding the old file.
     protected abstract string Publish(string path, string expectedHash, Stream input,

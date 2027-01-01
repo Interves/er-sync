@@ -10,7 +10,7 @@ public sealed class QuickSource(string name, Func<Stream> open)
 {
     public string Name { get; } = name;
     internal Func<Stream> Open { get; } = open;
-    internal string Path = "";
+    internal string Path = "", CachePath = "";
     internal Stamp? CachedStamp { get; private set; }
 
     // Only for private snapshots hashed while copying. The receiver still
@@ -28,7 +28,8 @@ public sealed class QuickFile
     public long Size { get; }
     internal string Hash { get; }
     internal string LocalPath = "";
-    internal bool Delivered;
+    internal bool Delivered, Reused;
+    internal long SavedAt;
     internal string? Partial;
     internal long Saved;
     internal QuickFile(string name, long size, string hash)
@@ -129,7 +130,7 @@ public sealed partial class QuickTransfer
     internal void UseImageCache(string folder,Func<string,string>? expose=null)
     {
         Cache=new ImageCache(folder,path=>{
-            lock(gate) return queue.Any(b=>b.Sources.Any(s=>s.Path==path)) ||
+            lock(gate) return queue.Any(b=>b.Sources.Any(s=>s.Path==path || s.CachePath==path)) ||
                 rows().Any(r=>r.LocalBound && string.Equals(path,r.LocalPath,StringComparison.OrdinalIgnoreCase));
         },expose);
     }
@@ -215,7 +216,7 @@ public sealed partial class QuickTransfer
     public Task SendAsync(string[] paths) => SendFilesAsync(paths,Target);
     internal Task<string> SendFilesAsync(string[] paths,string device) => SendAsync(paths.Distinct(StringComparer.Ordinal)
         .Select(p => Cache?.Owns(p)==true
-            ? new QuickSource(store.Name(p),()=>File.OpenRead(Cache.Resolve(p)))
+            ? new QuickSource(store.Name(p),()=>File.OpenRead(Cache.Resolve(p))) { CachePath=p }
             : new QuickSource(store.Name(p), () => store.OpenRead(p)) { Path = p }).ToArray(),device);
 
     public Task SendAsync(QuickSource[] selection) => SendAsync(selection,Target);
@@ -363,6 +364,8 @@ public sealed partial class QuickTransfer
                 QuickState.Cancelled => "快传已取消",
                 _ => "快传未完成，请检查文件、目录权限和剩余空间"
             };
+            if (state == QuickState.Completed && j.Files.Any(f => f.Reused))
+                j.Message += $" · 已复用 {j.Files.Count(f => f.Reused)} 个";
             stopping.Remove(j.Id);
             if (j == incoming)
             {
@@ -469,6 +472,7 @@ public sealed partial class QuickTransfer
     void Transfer(QuickJob j, QuickSource[]? batch, BinaryReader r, BinaryWriter w)
     {
         bool resume=r.BaseStream is BerryStream {Resume:true};
+        var previous = batch == null ? History.Items : Array.Empty<QuickRecord>();
         lock (gate)
         {
             if(j.Interrupted && !resume)
@@ -506,7 +510,7 @@ public sealed partial class QuickTransfer
                     if(offset==-1) {file.Delivered=true; completed++;continue;}
                 }
                 var signal = batch != null ? Send(j, file, batch[completed], buffer, r, w,offset)
-                    : Receive(j, file, buffer, renamed, r, w,offset,resume);
+                    : Receive(j, file, buffer, renamed, r, w,offset,resume,previous);
                 if (signal != Signal.Continue)
                 {
                     string text = signal == Signal.Cancel ? "快传已取消" : "快传失败，请检查源文件是否变化、保存权限及空间";
@@ -594,7 +598,7 @@ public sealed partial class QuickTransfer
         }
     }
 
-    Signal Receive(QuickJob j, QuickFile file, byte[] buffer, List<string> renamed, BinaryReader r, BinaryWriter w,long offset,bool resume)
+    Signal Receive(QuickJob j, QuickFile file, byte[] buffer, List<string> renamed, BinaryReader r, BinaryWriter w,long offset,bool resume,QuickRecord[] previous)
     {
         var temp = file.Partial ??= Path.Combine(root, "receive-" + Guid.NewGuid().ToString("N") + ".part");
         bool preserve=false;
@@ -642,7 +646,11 @@ public sealed partial class QuickTransfer
                         output.Dispose(); output = null;
                         if (BitConverter.ToString(sha.GetHashAndReset()).Replace("-", "") != file.Hash) throw new IOException();
                         string installed;
-                        if(j.HasCachedImages && ImageCache.Image(file.Name))
+                        // Check the actual payload first. A stale source digest must never
+                        // turn a changed or truncated transfer into a successful receipt.
+                        if (TryReuse(j,file,previous))
+                            installed=file.LocalPath;
+                        else if(j.HasCachedImages && ImageCache.Image(file.Name))
                             installed=Cache!.Save(j.CacheFolder,file,temp);
                         else
                         {
@@ -657,7 +665,9 @@ public sealed partial class QuickTransfer
                         }
                         file.LocalPath = installed;
                         file.Delivered = true;
-                        if (store.Name(installed) != file.Name) renamed.Add(store.Name(installed));
+                        try { file.SavedAt = FileStamp(installed, j.HasCachedImages && ImageCache.Image(file.Name))?.Modified ?? 0; }
+                        catch (Exception) { /* The receipt can still be verified by digest. */ }
+                        if (!file.Reused && store.Name(installed) != file.Name) renamed.Add(store.Name(installed));
                     }
                 }
                 catch (OperationCanceledException) { signal = Signal.Cancel; }

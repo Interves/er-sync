@@ -304,7 +304,7 @@ public partial class MainWindow
                     }
                     catch (Exception ex) { MessageBox.Show(sheet, ex.Message, App.DisplayName + " · 无法选择文件夹"); }
                 }, stay: true);
-                sheet.Note("同名文件会自动重命名，不覆盖原文件。只接收一次，不建立同步绑定。");
+                sheet.Note("相同内容优先复用，重名但内容不同会另存。快传不建立同步绑定。");
                 }
                 sheet.Command(job.CacheOnly ? "接收图片" : "接收文件", () =>
                 {
@@ -329,7 +329,7 @@ public partial class MainWindow
             else
             {
                 if(job.HasCachedImages) sheet.Note("图片在临时缓存中保留 7 天，右键图片可定位文件。");
-                if (card.Incoming && !job.CacheOnly && job.Folder != "") sheet.Note("保存到：" + job.Folder + "\n同名文件自动重命名。");
+                if (card.Incoming && !job.CacheOnly && job.Folder != "") sheet.Note("保存到：" + job.Folder);
                 if (job.Finished) sheet.Note(job.Message);
                 if (job.Stats.Milliseconds > 0) sheet.Note(job.Stats.Summary(FileView.Size));
                 else sheet.Note("本次快传不会建立绑定，传输进度和取消操作请查看主窗口的快传任务条。");

@@ -21,16 +21,7 @@ public sealed partial class MainActivity
         var actions=Box(true);
         Put(panel,actions,top:10);
         Put(actions,ButtonText("最近图片",()=>{dialog.Dismiss();RecentPictures();}),0,42,1);
-        if (items.Length != 0 || history.StorageError)
-        {
-            var clear = ButtonText("清空历史记录", () => Confirm("清空快传历史？", "只清空本机记录，不删除文件，也不影响其他设备。", "确认清空", () =>
-            {
-                try { history.Clear(); session.Receipts.Clear(); dialog.Dismiss(); Notice("已清空本机快传记录，文件已保留"); }
-                catch (Exception ex) { Problem("无法清空快传历史", ex.Message); }
-            }, true));
-            ButtonStyle(clear, Paper, Red);
-            Put(actions, clear, 0, 42,1,left:8);
-        }
+        Put(actions,ButtonText("文件管理",()=>{dialog.Dismiss(); ManageReceivedFiles();}),0,42,1,left:8);
         var list = Box();
         Put(panel, list);
         int start = 0;

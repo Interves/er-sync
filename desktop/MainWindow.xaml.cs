@@ -386,7 +386,7 @@ public partial class MainWindow : Window
         Empty.Visibility = !show && shelfRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Welcome.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (show && DownloadCode.Source == null)
-            DownloadCode.Source = MakeQr(Updates.Download(new Version(2,7,0), true));
+            DownloadCode.Source = MakeQr(Updates.Download(new Version(2,8,0), true));
     }
 
     void OnFilter(object sender, RoutedEventArgs e) { if (IsInitialized) ApplyFilter(); }

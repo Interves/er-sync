@@ -208,6 +208,13 @@ public sealed class SafStore : Storage
         return result.ToString()!;
     }
 
+    internal override void DeleteReceived(string path)
+    {
+        using var uri = Authorized(path, true);
+        if (Query(uri, false, Flags.SupportsDelete) == null || !Docs.DeleteDocument(resolver, uri))
+            throw new IOException("文件已经移动或无法删除");
+    }
+
     void DeleteOwn(string path)
     {
         try

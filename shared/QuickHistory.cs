@@ -38,12 +38,15 @@ public sealed class QuickRecord(bool incoming, DateTime utc, string name, string
     public long Size { get; } = size;
     public QuickState State { get; } = state;
     internal TransferStats Stats { get; set; }
+    internal string Digest { get; set; } = "";
+    internal long SavedAt { get; set; }
+    internal bool Reused { get; set; }
     internal string JobId { get; } = jobId;
     public string DeviceName { get; internal set; } = "";
     internal string? DeviceId { get; set; }
     public string Label => (DeviceName=="" ? "" : DeviceName+" · ") + (Incoming ? "接收" : "发送") + (State switch
     {
-        QuickState.Completed => "成功", QuickState.Cancelled => "已取消",
+        QuickState.Completed => Reused ? "成功 · 已复用" : "成功", QuickState.Cancelled => "已取消",
         QuickState.Rejected => "已拒绝", _ => "未完成"
     });
 }
@@ -51,7 +54,7 @@ public sealed class QuickRecord(bool incoming, DateTime utc, string name, string
 // Local receipts only. A failed history write must never invalidate a delivered file.
 public sealed class QuickHistory
 {
-    const int Format = 0x51485331, BatchExtension = 0x51484231, DeviceExtension=0x51484431, PeerExtension=0x51485031, StatsExtension=0x51485332;
+    const int Format = 0x51485331, BatchExtension = 0x51484231, DeviceExtension=0x51484431, PeerExtension=0x51485031, StatsExtension=0x51485332, FileExtension=0x51484631;
     public const int Limit = 500;
     readonly object gate = new();
     readonly string path;
@@ -126,6 +129,15 @@ public sealed class QuickHistory
                         if(stats.Count is > 0 and <= 256 && stats.Bytes>=item.Size && stats.Milliseconds>0 &&
                             item.State==QuickState.Completed) item.Stats = stats;
                     }
+                if (stream.Length-stream.Position >= 4 && reader.ReadInt32() == FileExtension)
+                    foreach (var item in records)
+                    {
+                        string hash = reader.ReadString();
+                        if (hash.Length != 0 && (hash.Length != 64 || !hash.All(Uri.IsHexDigit))) throw new InvalidDataException();
+                        item.Digest = hash;
+                        item.SavedAt = reader.ReadInt64();
+                        item.Reused = reader.ReadBoolean();
+                    }
             }
         }
         catch (Exception) { StorageError = true; }
@@ -140,7 +152,10 @@ public sealed class QuickHistory
                 var now = DateTime.UtcNow;
                 records = job.Files.Select(f => new QuickRecord(incoming, now,
                     f.LocalPath.Length == 0 ? f.Name : store.Name(f.LocalPath), f.LocalPath, f.Size,
-                    f.Delivered ? QuickState.Completed : job.State, keepBatchIds ? job.Id : "") { DeviceName=job.DeviceName, DeviceId=job.Device, Stats=job.Stats }).Concat(records).Take(Limit).ToArray();
+                    f.Delivered ? QuickState.Completed : job.State, keepBatchIds ? job.Id : "") {
+                        DeviceName=job.DeviceName, DeviceId=job.Device, Stats=job.Stats,
+                        Digest=incoming && f.Delivered ? f.Hash : "", SavedAt=f.SavedAt, Reused=f.Reused
+                    }).Concat(records).Take(Limit).ToArray();
                 Write();
             }
             catch (Exception) { StorageError = true; }
@@ -180,6 +195,13 @@ public sealed class QuickHistory
                 writer.Write(item.Stats.Bytes);
                 writer.Write(item.Stats.Milliseconds);
             }
+            writer.Write(FileExtension);
+            foreach (var item in records)
+            {
+                writer.Write(item.Digest);
+                writer.Write(item.SavedAt);
+                writer.Write(item.Reused);
+            }
         }
         if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
         StorageError = false;
@@ -189,11 +211,26 @@ public sealed class QuickHistory
     {
         lock(gate)
         {
-            int index=Array.FindIndex(records,r=>r.Incoming && r.LocalPath==source);
-            if(index<0) return;
-            var old=records[index];
-            records[index]=new QuickRecord(true,old.Utc,name,target,old.Size,old.State,old.JobId){DeviceName=old.DeviceName,DeviceId=old.DeviceId,Stats=old.Stats};
+            bool found=false;
+            for(int index=0; index<records.Length; index++)
+            {
+                var old=records[index];
+                if(!old.Incoming || old.LocalPath!=source) continue;
+                found=true;
+                records[index]=new QuickRecord(true,old.Utc,name,target,old.Size,old.State,old.JobId)
+                    {DeviceName=old.DeviceName,DeviceId=old.DeviceId,Stats=old.Stats,Reused=old.Reused};
+            }
+            if(!found) return;
             try { Write(); } catch(Exception) { StorageError=true; }
+        }
+    }
+
+    internal void RemoveReceived(HashSet<QuickRecord> removed)
+    {
+        lock (gate)
+        {
+            records = records.Where(r => !removed.Contains(r)).ToArray();
+            try { Write(); } catch (Exception) { StorageError = true; }
         }
     }
 

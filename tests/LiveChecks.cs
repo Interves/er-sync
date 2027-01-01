@@ -168,10 +168,15 @@ internal static class LiveChecks
             var snapshot = history.Changes(ref seen)!;
             check(snapshot.Length>0 && history.Changes(ref seen)==null,"unchanged history skips repeated snapshots");
             var search = new HistorySearch(snapshot);
-            check(search.Filter("  ").Length==snapshot.Length && search.Filter("ORIGINAL　图片").Single().LocalPath==image &&
+            check(search.Filter("  ").Length==snapshot.Length && search.Filter("ORIGINAL　图片").Select(r=>r.LocalPath).Distinct().Single()==image &&
                 search.Filter("original 文档").Length==0 && search.Filter("doc.txt\t文档").Length==1,
                 "history search combines name, type, whitespace and case without stale results");
+            check(snapshot.Any(r=>r.Reused && r.LocalPath==image) &&
+                host.Quick.ReceivedFiles(default).Files.Count(f=>f.Path==image)==1,
+                "a re-sent cached picture keeps two receipts but one managed file");
             var retained=host.Quick.Retain(image,saved,"original.png");
+            check(!host.Quick.ReceivedFiles(default).Files.Any(f=>f.Path==retained || f.Path==image),
+                "all receipts of a permanently retained image leave file management");
             check(history.Changes(ref seen)?.Any(r=>r.LocalPath==retained)==true && history.Changes(ref seen)==null,
                 "retention refreshes recent history exactly once");
             check(new HistorySearch(host.Quick.History.Items).Filter("今天 图片 original").Any(r=>r.LocalPath==retained) &&
@@ -210,6 +215,9 @@ internal static class LiveChecks
             link.Cancel();
             await client.PollConnectedAsync(link,Signal);
             check(link.Connections==2,"explicit cancellation and reconnect use a fresh TLS session");
+            // Use fresh content so this test still exercises installing the resumed file.
+            data[0]^=1;
+            bytes[0]^=1;
             int opened=0;
             MemoryStream? tail=null;
             await client.Quick.SendAsync([Source("start.txt"),new QuickSource("resume.bin",()=>++opened switch

@@ -390,7 +390,7 @@ public sealed partial class MainActivity
         });
         chooseDestination = () => { if (Waiting()) Pick(); };
         if(!job.CacheOnly) Put(panel, ButtonText("更改保存目录", Pick), Fill, 44, top: 6);
-        Put(panel, Text("同名文件自动重命名，不覆盖已有文件。", 13, Sub), top: 8);
+        Put(panel, Text("相同内容优先复用，重名但内容不同会另存。", 13, Sub), top: 8);
         var controls = Box(true);
         Put(panel, controls, top: 10);
         Put(controls, ButtonText("拒绝", () => QuickAction(() => engine.Quick.Reject(job.Id))), 0, 46, 1);

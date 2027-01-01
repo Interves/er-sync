@@ -264,8 +264,18 @@ Assert(receipts.Where(r=>r.Incoming).All(r=>r.Stats.Count==2 && r.Stats.Bytes==b
        "batch timing survives reopening history; totals count only completed files");
 var legacyFolder=Folder("history-before-stats");
 var encodedHistory=File.ReadAllBytes(Path.Combine(a,"quick-history.bin"));
-File.WriteAllBytes(Path.Combine(legacyFolder,"quick-history.bin"),encodedHistory.Take(encodedHistory.Length-4-20*receipts.Length).ToArray());
+var statsStart = Enumerable.Range(0,encodedHistory.Length-3).Last(i=>BitConverter.ToInt32(encodedHistory,i)==0x51485332);
+File.WriteAllBytes(Path.Combine(legacyFolder,"quick-history.bin"),encodedHistory.Take(statsStart).ToArray());
 var oldHistory=new QuickHistory(legacyFolder);
+var v27Folder=Folder("prior-files");
+File.WriteAllBytes(Path.Combine(v27Folder,"quick-history.bin"),encodedHistory.Take(statsStart+4+receipts.Length*20).ToArray());
+using(var previous=Make(v27Folder,true))
+{
+    var oldFiles=previous.Quick.ReceivedFiles(default);
+    Assert(oldFiles.Files.Length==2 && oldFiles.Files.All(f=>f.Record.Digest=="") &&
+        ReceivedFile.ConfirmRemoval(oldFiles.Files,n=>n.ToString()).Contains("旧记录"),"previous 2.7 receipts remain visible and explicitly marked before deletion");
+}
+Assert(receipts.Where(r=>r.Incoming).All(r=>r.Digest.Length==64 && r.SavedAt>0),"new receipts persist the local content digest and timestamp");
 Assert(!oldHistory.StorageError && oldHistory.Items.Length==receipts.Length && oldHistory.Items.All(r=>r.Stats.Milliseconds==0),
     "history without timing loads with no invented speed or duration");
 Assert(receipts.Length==4 && receipts.Count(r=>r.State==QuickState.Cancelled)==1 && receipts.Count(r=>r.State==QuickState.Completed && File.Exists(r.LocalPath))==3 &&
@@ -282,7 +292,10 @@ win.Quick.Accept(win.Quick.Incoming!.Id,inbox); File.WriteAllText(changed,"def")
 Assert(win.Quick.Incoming!.State==QuickState.Failed && phone.Quick.Outgoing!.State==QuickState.Failed && !Directory.EnumerateFiles(inbox).Any(),"changed payload after approval discarded");
 var reserved=Path.Combine(files1,"大文件.bin"); File.Delete(reserved);
 await phone.Quick.SendAsync([bulk]); await Poll(); win.Quick.Accept(win.Quick.Incoming!.Id,files1); await Poll();
-Assert(!File.Exists(reserved) && File.Exists(Path.Combine(files1,"大文件 (2).bin")),"missing bound name reserved even for a quick transfer");
+Assert(!File.Exists(reserved) && !File.Exists(Path.Combine(files1,"大文件 (2).bin")) &&
+    win.Quick.Incoming!.Files[0].Reused && win.Quick.Incoming.Files[0].LocalPath==Path.Combine(files1,"大文件 (1).bin"),
+    "missing bound name stays reserved and the previously received copy is reused");
+await ReceivedChecks.Run(win,phone,Poll,Folder,Assert);
 await Reject(()=>phone.Quick.SendAsync([new QuickSource("../bad.txt",()=>new MemoryStream())]),"invalid shared leaf rejected");
 int opens=0;
 await phone.Quick.SendAsync([new QuickSource("shared.bin",()=>{

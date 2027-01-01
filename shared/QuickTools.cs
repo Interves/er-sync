@@ -35,16 +35,21 @@ internal static class QuickTools
         try { _=uri.IdnHost;return uri; } catch(UriFormatException) {return null;}
     }
 
+    internal static string FileKind(string name) => ImageCache.Image(name) ? "图片" : Path.GetExtension(name).ToLowerInvariant() switch
+    {
+        ".zip" or ".rar" or ".7z" or ".tar" or ".gz" or ".bz2" or ".xz" => "压缩包",
+        ".mp4" or ".mkv" or ".mov" or ".avi" or ".webm" => "视频",
+        ".mp3" or ".wav" or ".flac" or ".aac" or ".m4a" => "音频",
+        ".txt" or ".md" or ".doc" or ".docx" or ".xlsx" or ".xls" or ".ppt" or ".pptx" or ".pdf" or ".epub" or ".csv" => "文档",
+        _ => "其他"
+    };
+
     internal static string SearchText(QuickRecord item,DateTime today)
     {
         var local=item.Utc.ToLocalTime();
-        string kind=ImageCache.Image(item.Name) ? "图片 照片" : Path.GetExtension(item.Name).ToLowerInvariant() switch
+        string kind=FileKind(item.Name) switch
         {
-            ".zip" or ".rar" or ".7z" or ".tar" or ".gz" => "压缩包 文件夹",
-            ".mp4" or ".mkv" or ".mov" or ".avi" or ".webm" => "视频",
-            ".mp3" or ".wav" or ".flac" or ".aac" or ".m4a" => "音频",
-            ".txt" or ".md" or ".doc" or ".docx" or ".xlsx" or ".xls" or ".pptx" or ".pdf" or ".epub" => "文档",
-            _=>"文件"
+            "图片" => "图片 照片", "压缩包" => "压缩包 文件夹", "其他" => "其他 文件", var other => other
         };
         string day=local.Date==today ? "今天" : local.Date==today.AddDays(-1) ? "昨天" : "";
         return $"{item.Name} {item.Label} {kind} {day} {local:yyyy-MM-dd} {local:yyyy/MM/dd} {local:yyyyMMdd}";

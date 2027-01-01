@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Interves/er-sync/releases/download/v2.7.0/ErSync-Windows.zip"><img src="docs/images/windows-download.svg" width="148" alt="下载 Windows 2.7.0 压缩包"></a>
-  <a href="https://github.com/Interves/er-sync/releases/download/v2.7.0/ErSync-Android-arm64.apk"><img src="docs/images/android-download.svg" width="148" alt="下载 Android 2.7.0 安装包"></a>
+  <a href="https://github.com/Interves/er-sync/releases/download/v2.8.0/ErSync-Windows.zip"><img src="docs/images/windows-download.svg" width="148" alt="下载 Windows 2.8.0 压缩包"></a>
+  <a href="https://github.com/Interves/er-sync/releases/download/v2.8.0/ErSync-Android-arm64.apk"><img src="docs/images/android-download.svg" width="148" alt="下载 Android 2.8.0 安装包"></a>
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
 
 ## 第一次连接
 
-1. **安装两端。** 电脑下载 [Windows 2.7.0](https://github.com/Interves/er-sync/releases/download/v2.7.0/ErSync-Windows.zip)，完整解压后运行 `ErSync.exe`，需要 .NET Framework 4.8。手机下载 [Android 2.7.0](https://github.com/Interves/er-sync/releases/download/v2.7.0/ErSync-Android-arm64.apk)，需要 Android 8.0 及以上的 ARM64 设备。也可以用手机相机扫描电脑首次启动时显示的下载二维码。
+1. **安装两端。** 电脑下载 [Windows 2.8.0](https://github.com/Interves/er-sync/releases/download/v2.8.0/ErSync-Windows.zip)，完整解压后运行 `ErSync.exe`，需要 .NET Framework 4.8。手机下载 [Android 2.8.0](https://github.com/Interves/er-sync/releases/download/v2.8.0/ErSync-Android-arm64.apk)，需要 Android 8.0 及以上的 ARM64 设备。也可以用手机相机扫描电脑首次启动时显示的下载二维码。
 2. **扫码配对。** 让两端接入同一个可信局域网。安装后，电脑点「已安装，显示配对码」或「连接设备 → 连接同步手机」，手机点「扫码配对」。二维码 5 分钟内有效，只能使用一次。没有相机时可以输入配对码。
 3. **试发一段文字。** 电脑复制一句话，点「发送剪贴板」预览，核对设备和勾选项后再点原按钮。手机点「复制文字」，就可以粘贴到其他应用了。
 
@@ -55,6 +55,12 @@
 </p>
 
 </details>
+
+## 管理收到的文件
+
+打开「更多 → 快传历史 → 文件管理」，按文件类型筛选，也可直接搜索后缀。点「重复」会核对文件内容，每组只列出较旧的副本。勾选后能看到可释放的空间，确认后会永久删除本机所选文件和对应接收记录。只想清空记录时，点「仅清空历史记录」即可保留文件。
+
+接收端会在传输校验完成后复用同一设备发到相同接收位置、扩展名和内容都一致的已收文件。重名但内容不同仍会另存。复用节省存储空间，传输流量不变。
 
 ## 哪些内容会自动传输？
 
