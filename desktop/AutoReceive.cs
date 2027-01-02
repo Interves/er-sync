@@ -275,7 +275,7 @@ public partial class MainWindow
             Clipboard.SetImage(image);
             copiedClip = null;
             Notice.Text="图片已复制";
-            if(job.Files.Count(f=>PicturePath(f.LocalPath))<=1) ShowReceiptTip("图片已复制",job.Device,picture.LocalPath);
+            if(DeliveredPictures(job).Length<=1) ShowReceiptTip("图片已复制",job.Device,picture.LocalPath);
         }
         catch (Exception) { if (Current()) ReceiveStatus("图片已接收，自动复制失败。请从「快传历史」查看。", true,job.Device); }
     }

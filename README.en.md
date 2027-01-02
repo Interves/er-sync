@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Interves/er-sync/releases/download/v2.8.0/ErSync-Windows.zip"><img src="docs/images/windows-download.svg" width="148" alt="Download Windows 2.8.0 ZIP"></a>
+  <a href="https://github.com/Interves/er-sync/releases/download/v2.8.1/ErSync-Windows.zip"><img src="docs/images/windows-download.svg" width="148" alt="Download Windows 2.8.1 ZIP"></a>
   <a href="https://github.com/Interves/er-sync/releases/download/v2.8.0/ErSync-Android-arm64.apk"><img src="docs/images/android-download.svg" width="148" alt="Download Android 2.8.0 APK"></a>
 </p>
 
@@ -26,7 +26,7 @@
 
 The app interface is in Simplified Chinese. The labels in parentheses match the buttons in the app.
 
-1. **Install both apps.** Extract the entire [Windows 2.8.0 ZIP](https://github.com/Interves/er-sync/releases/download/v2.8.0/ErSync-Windows.zip) and launch `ErSync.exe`. You need .NET Framework 4.8. Install the [Android 2.8.0 APK](https://github.com/Interves/er-sync/releases/download/v2.8.0/ErSync-Android-arm64.apk) on an ARM64 device running Android 8.0 or later. You can also scan the download QR code on the Windows welcome screen with your phone camera.
+1. **Install both apps.** Extract the entire [Windows 2.8.1 ZIP](https://github.com/Interves/er-sync/releases/download/v2.8.1/ErSync-Windows.zip) and launch `ErSync.exe`. You need .NET Framework 4.8. Install the [Android 2.8.0 APK](https://github.com/Interves/er-sync/releases/download/v2.8.0/ErSync-Android-arm64.apk) on an ARM64 device running Android 8.0 or later. You can also scan the download QR code on the Windows welcome screen with your phone camera.
 2. **Pair over a trusted LAN.** On Windows, click Show pairing code (已安装，显示配对码) or choose Connect devices (连接设备) → Pair a phone for sync (连接同步手机). On Android, tap Scan to pair (扫码配对). You can also enter the single-use pairing code. It expires in five minutes.
 3. **Send a line of text.** Copy a sentence on Windows. Click Send clipboard (发送剪贴板), review the destination and selection, then click the same button again. On Android, tap Copy text (复制文字) and paste it into another app.
 

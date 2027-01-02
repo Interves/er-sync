@@ -93,7 +93,7 @@ public partial class MainWindow
             {
                 if(engine.Quick.Cache?.Owns(path)==true)
                     detail.Command("永久保留",()=>{ parent.Close();KeepPicture(path); });
-                if (PicturePath(path)) detail.Command("预览 / 复制图片", () => PreviewSavedPicture(detail, path), stay: true);
+                if (ImageCache.Image(path)) detail.Command("预览 / 复制图片", () => PreviewSavedPicture(detail, path), stay: true);
                 if (CanOpen(row)) detail.Command("打开文件", () => Open(row, false));
                 detail.Command("打开所在文件夹", () => Open(row, true));
                 detail.Command(item.Incoming ? "发送到当前设备" : "重新发送", () =>

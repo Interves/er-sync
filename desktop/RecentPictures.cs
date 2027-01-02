@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -49,11 +50,21 @@ public partial class MainWindow
         return image;
     }
 
-    void ShowRecentPictures(string[]? batch=null)
+    static string[] RecentPicturePaths(QuickRecord[] records) => records
+        .Where(r=>r.Incoming && r.State==QuickState.Completed && r.LocalPath!="" && ImageCache.Image(r.Name))
+        .Select(r=>r.LocalPath).Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists).ToArray();
+
+    static string[] DeliveredPictures(QuickJob job) => job.Files
+        .Where(f=>f.Delivered && f.LocalPath!="" && ImageCache.Image(f.Name)).Select(f=>f.LocalPath).ToArray();
+
+    int photoOpen, photoRequest;
+
+    async void ShowRecentPictures(string[]? batch=null)
     {
         if(closing) return;
-        var paths=batch ?? engine.Quick.History.Items.Where(x=>x.Incoming && x.State==QuickState.Completed &&
-            ImageCache.Image(x.Name) && x.LocalPath!="").Select(x=>x.LocalPath).Distinct().Where(File.Exists).Take(36).ToArray();
+        int request=++photoOpen;
+        var paths=batch ?? await Task.Run(()=>RecentPicturePaths(engine.Quick.History.Items));
+        if(closing || request!=photoOpen) return;
         if(paths.Length==0) {Report("暂无可用的接收图片");return;}
         photos?.Close();
         var area=SystemParameters.WorkArea;
@@ -67,56 +78,148 @@ public partial class MainWindow
             var handle=new WindowInteropHelper(window).Handle;
             SetPhotoStyle(handle,-20,PhotoStyle(handle,-20)|0x08000080);
         };
-        var header=new DockPanel();
-        var close=new Button{Content="×",Style=(Style)FindResource("Plain"),Padding=new Thickness(8,0,8,0)};
-        close.Click+=(_,_)=>window.Close();
-        DockPanel.SetDock(close,Dock.Right);
-        header.Children.Add(close);
-        var title=new TextBlock{Text=$"收到 {paths.Length} 张 · 点图复制",VerticalAlignment=VerticalAlignment.Center,
-            FontWeight=FontWeights.SemiBold};
-        header.Children.Add(title);
-        panel.Children.Add(header);
-        var grid=new WrapPanel();
-        panel.Children.Add(new ScrollViewer{Content=grid,MaxHeight=Math.Min(area.Height*.55,272),VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+        var grid=PictureGallery(panel,paths,()=>window==photos,window);
         panel.Children.Add(new TextBlock {Text="右键可定位或永久保留",Style=(Style)FindResource("Small"),Margin=new Thickness(4,6,0,0)});
         var timeout=new DispatcherTimer{Interval=TimeSpan.FromSeconds(8)};
         timeout.Tick+=(_,_)=>{ if(!window.IsMouseOver && !grid.Children.OfType<Button>().Any(b=>b.ContextMenu?.IsOpen==true)) window.Close(); };
         window.Closed+=(_,_)=>{timeout.Stop();if(photos==window)photos=null;};
         window.SizeChanged+=(_,_)=>{window.Left=area.Right-window.ActualWidth-12;window.Top=area.Bottom-window.ActualHeight-12;};
-        var pending=new List<(Image Image,string Path)>();
+        window.Show();
+        if(batch!=null) timeout.Start();
+    }
+
+    // The inbox and the floating picker differ only in their click action and available space.
+    UniformGrid PictureGallery(StackPanel panel,string[] paths,Func<bool> current,Window? popup=null)
+    {
+        bool inbox=popup==null;
+        int columns=inbox ? 4 : 3;
+        int rows=inbox ? 3 : Math.Max(1,Math.Min(4,(int)(SystemParameters.WorkArea.Height*.55/86)));
+        int capacity=columns*rows, pages=(paths.Length+capacity-1)/capacity;
+        int page=-1, revision=0;
+        var header=new DockPanel();
+        panel.Children.Add(header);
+        Button ActionButton(string text,string hint)
+        {
+            var button=new Button {Content=text,ToolTip=hint,Style=(Style)FindResource("Plain"),Padding=new Thickness(8,0,8,0)};
+            DockPanel.SetDock(button,Dock.Right);
+            header.Children.Add(button);
+            return button;
+        }
+        if(popup!=null) ActionButton("×","关闭").Click+=(_,_)=>popup.Close();
+        else ActionButton("悬浮查看","在右下角点图复制").Click+=(_,_)=>ShowRecentPictures();
+        string caption=inbox ? $"最近图片 · {paths.Length} 张" : $"收到 {paths.Length} 张 · 点图复制";
+        var title=new TextBlock{Text=caption,VerticalAlignment=VerticalAlignment.Center,
+            FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis};
+        var grid=new UniformGrid {Columns=columns,Rows=Math.Min(rows,(paths.Length+columns-1)/columns)};
+        panel.Children.Add(grid);
+        if(inbox)
+        {
+            // Keep all three rows and their copy buttons in view on short windows.
+            void FitRows() => grid.Height=grid.Rows*(ClipOverlay.ActualHeight<500 ? 80 : 102);
+            void Resize(object sender,SizeChangedEventArgs e) => FitRows();
+            grid.Loaded+=(_,_)=>{ FitRows(); ClipOverlay.SizeChanged+=Resize; };
+            grid.Unloaded+=(_,_)=>ClipOverlay.SizeChanged-=Resize;
+            FitRows();
+        }
+        if(pages>1)
+        {
+            var next=ActionButton("›","下一页");
+            var position=new TextBlock {Style=(Style)FindResource("Small"),VerticalAlignment=VerticalAlignment.Center};
+            DockPanel.SetDock(position,Dock.Right);
+            header.Children.Add(position);
+            var previous=ActionButton("‹","上一页");
+            previous.FontSize=next.FontSize=20;
+            previous.MinWidth=next.MinWidth=32;
+            void Go(int index)
+            {
+                if(index==page || index<0 || index>=pages) return;
+                page=index;
+                previous.IsEnabled=page>0;
+                next.IsEnabled=page<pages-1;
+                position.Text=$"{page+1} / {pages}";
+                DrawPage(index);
+            }
+            previous.Click+=(_,_)=>Go(page-1);
+            next.Click+=(_,_)=>Go(page+1);
+            if(popup!=null) grid.MouseWheel+=(_,e)=>{Go(page+(e.Delta<0?1:-1));e.Handled=true;};
+            Go(0);
+        }
+        else DrawPage(0);
+        header.Children.Add(title);
+        return grid;
+
+        void DrawPage(int index)
+        {
+            int render=++revision;
+            bool Active()=>render==revision && current() && grid.Parent==panel;
+            title.Text=caption;
+            _=DrawPicturePage(grid,paths.Skip(index*capacity).Take(capacity),title,inbox,Active);
+        }
+    }
+
+    async Task DrawPicturePage(UniformGrid grid,IEnumerable<string> paths,TextBlock title,bool inbox,Func<bool> active)
+    {
+        grid.Children.Clear();
+        var pending=new List<(Button Button,Image Image,Button? Copy,string Path)>();
         foreach(string path in paths)
         {
             var image=new Image{Stretch=Stretch.Uniform};
-            pending.Add((image,path));
-            var button=new Button{Content=image,Width=98,Height=80,Padding=new Thickness(3),Margin=new Thickness(3),
-                Background=(Brush)FindResource("Pale"),ToolTip=Path.GetFileName(path),ContextMenu=FileLocationMenu(path)};
-            button.Click+=async (_,_)=>{
+            var preview=new Button{Content=image,Height=inbox?double.NaN:80,Padding=new Thickness(3),Margin=new Thickness(3),
+                HorizontalContentAlignment=HorizontalAlignment.Stretch,ToolTip=Path.GetFileName(path),
+                Background=(Brush)FindResource("Pale"),ContextMenu=FileLocationMenu(path)};
+            Button? copy=null;
+            if(inbox)
+            {
+                var cell=new DockPanel();
+                copy=new Button {Content="复制",Style=(Style)FindResource("Plain"),MinHeight=26,Padding=new Thickness(4,2,4,2)};
+                copy.Click+=(_,_)=>Copy();
+                DockPanel.SetDock(copy,Dock.Bottom);
+                cell.Children.Add(copy);
+                cell.Children.Add(preview);
+                grid.Children.Add(cell);
+            }
+            else grid.Children.Add(preview);
+            preview.Click+=(_,_)=>{
+                if(preview.Content!=image) LocateQuick(path);
+                else if(inbox) PreviewSavedPicture(this,path);
+                else Copy();
+            };
+            pending.Add((preview,image,copy,path));
+
+            async void Copy()
+            {
                 int request=++photoRequest;
                 try
                 {
                     var bitmap=await Task.Run(()=>ReadPicture(path));
-                    if(window!=photos || request!=photoRequest) return;
-                    Clipboard.SetImage(bitmap);ManualCopy();copiedClip=null;
-                    title.Text="已复制 · 可继续选图";
-                    foreach(Button other in grid.Children) other.BorderBrush=(Brush)FindResource("Line");
-                    button.BorderBrush=(Brush)FindResource("Blue");
+                    if(!active() || request!=photoRequest || !grid.IsVisible) return;
+                    Clipboard.SetImage(bitmap); ManualCopy();copiedClip=null;
+                    if(copy!=null) copy.Content="已复制";
+                    else
+                    {
+                        title.Text="已复制 · 可继续选图";
+                        foreach(Button other in grid.Children) other.BorderBrush=(Brush)FindResource("Line");
+                        preview.BorderBrush=(Brush)FindResource("Blue");
+                    }
                 }
-                catch(Exception) {title.Text="无法复制，请右键定位原图";}
-            };
-            grid.Children.Add(button);
+                catch(Exception)
+                {
+                    if(!active() || request!=photoRequest) return;
+                    if(copy!=null) copy.Content="复制失败";
+                    else title.Text="无法复制，请右键定位原图";
+                }
+            }
         }
-        window.Show();
-        if(batch!=null) timeout.Start();
-        _=Load();
-        async Task Load()
+
+        foreach(var item in pending)
         {
-            foreach(var item in pending)
+            if(!active()) return;
+            try {item.Image.Source=await Task.Run(()=>Thumbnail(item.Path));}
+            catch(Exception)
             {
-                if(window!=photos) break;
-                try {item.Image.Source=await Task.Run(()=>Thumbnail(item.Path));}
-                catch(Exception) {if(item.Image.Parent is Button button) button.Content="查看原图";}
+                item.Button.Content="定位原图";
+                if(item.Copy!=null) item.Copy.Visibility=Visibility.Hidden;
             }
         }
     }
-    int photoRequest;
 }

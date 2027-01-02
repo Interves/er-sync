@@ -136,7 +136,7 @@ public partial class MainWindow
             Notice.Text = card.Summary;
             if (incoming && job.State == QuickState.Completed)
             {
-                var pictures=job.Files.Where(f=>f.Delivered && PicturePath(f.LocalPath)).Select(f=>f.LocalPath).ToArray();
+                var pictures=DeliveredPictures(job);
                 if(pictures.Length>1 && ReceiveFor(job.Device).Notify) ShowRecentPictures(pictures);
                 else if (imageReceiptJob != job.Id) ShowReceiptTip(job.CacheOnly ? "图片已接收" : $"已收 {job.Files.Length} 个文件",job.Device,
                     job.Files.LastOrDefault(f=>f.Delivered && ImageCache.Image(f.Name))?.LocalPath);
@@ -335,11 +335,11 @@ public partial class MainWindow
                 else sheet.Note("本次快传不会建立绑定，传输进度和取消操作请查看主窗口的快传任务条。");
                 if (card.Incoming && job.State == QuickState.Completed)
                 {
-                    if(job.Files.Count(f=>PicturePath(f.LocalPath))>1)
-                        sheet.Command("缩略图选取复制",()=>ShowRecentPictures(job.Files.Where(f=>PicturePath(f.LocalPath)).Select(f=>f.LocalPath).ToArray()));
-                    foreach (var file in job.Files.Where(f => f.Delivered && PicturePath(f.LocalPath)).Take(5))
-                        sheet.Command("预览 / 复制图片 · " + Path.GetFileName(file.LocalPath), () => PreviewSavedPicture(sheet, file.LocalPath), stay: true);
-                    if (job.Files.Count(f => PicturePath(f.LocalPath)) > 5) sheet.Note("更多图片可在「快传历史」中逐张查看。");
+                    var pictures=DeliveredPictures(job);
+                    if(pictures.Length>1) sheet.Command("缩略图选取复制",()=>ShowRecentPictures(pictures));
+                    foreach (var path in pictures.Take(5))
+                        sheet.Command("预览 / 复制图片 · " + Path.GetFileName(path), () => PreviewSavedPicture(sheet, path), stay: true);
+                    if (pictures.Length>5) sheet.Note("点「缩略图选取复制」可查看本批全部图片。");
                     if(job.Files.LastOrDefault(f=>f.Delivered && ImageCache.Image(f.Name)) is { } cached)
                         sheet.Command("定位图片",()=>LocateQuick(cached.LocalPath));
                     if(!job.CacheOnly) sheet.Command("打开保存文件夹", () =>

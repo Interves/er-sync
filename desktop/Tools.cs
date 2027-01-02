@@ -168,20 +168,33 @@ public partial class MainWindow
         panel.Children.Add(entries);
         int revision=-1;
         string? signature=null;
+        string[] shownPictures=[];
+        ClipInbox.ScrollToTop();
+        void ShowEntries() => entries.Visibility=shownPictures.Length==0 || signature!="" ? Visibility.Visible : Visibility.Collapsed;
+        async Task UpdatePictures(QuickRecord[] records,int version)
+        {
+            var paths=await Task.Run(()=>RecentPicturePaths(records));
+            if(token.IsCancellationRequested || revision!=version || shownPictures.SequenceEqual(paths)) return;
+            shownPictures=paths;
+            ShowEntries();
+            pictures.Children.Clear();
+            if(paths.Length>0) PictureGallery(pictures,paths,()=>!token.IsCancellationRequested);
+        }
         void Refresh()
         {
             waiting=clips.PendingFor(id)?.Id;
             cancel.Visibility=waiting==null?Visibility.Collapsed:Visibility.Visible;
             var records=engine.Quick.History.Changes(ref revision);
-            if(records!=null) DrawInboxPhotos(pictures,records,token);
+            if(records!=null) _=UpdatePictures(records,revision);
             var messages=clips.Messages;
             string next=string.Join(",",messages.Select(m=>m.Id));
             if(signature==next) return;
             signature=next;
+            ShowEntries();
             entries.Children.Clear();
             seenClip=messages.FirstOrDefault()?.Id;
             clipBadge=false;
-            entries.Children.Add(new TextBlock {Text=messages.Length==0?"暂无收到的文字":"最近文字",Margin=new Thickness(0,12,0,4),FontWeight=FontWeights.SemiBold});
+            entries.Children.Add(new TextBlock {Text=messages.Length==0?"暂无收到的图片或文字":"最近文字",Margin=new Thickness(0,12,0,4),FontWeight=FontWeights.SemiBold});
             foreach (var msg in messages)
             {
                 var card = new StackPanel();
@@ -209,52 +222,5 @@ public partial class MainWindow
             }
         }
         return Refresh;
-    }
-
-    async void DrawInboxPhotos(StackPanel area,QuickRecord[] records,CancellationToken token)
-    {
-        area.Children.Clear();
-        var paths=records.Where(i=>i.Incoming && i.State==QuickState.Completed && PicturePath(i.LocalPath))
-            .Select(i=>i.LocalPath).Distinct().Where(File.Exists).Take(4).ToArray();
-        if(paths.Length==0) return;
-        var head=new DockPanel();
-        var more=new Button {Content="全部图片",Style=(Style)FindResource("Plain")};
-        more.Click+=(_,_)=>ShowRecentPictures();
-        DockPanel.SetDock(more,Dock.Right);
-        head.Children.Add(more);
-        head.Children.Add(new TextBlock {Text="最近图片",VerticalAlignment=VerticalAlignment.Center,FontWeight=FontWeights.SemiBold});
-        area.Children.Add(head);
-        var row=new StackPanel {Orientation=Orientation.Horizontal};
-        area.Children.Add(row);
-        foreach(var path in paths)
-        {
-            var cell=new StackPanel {Margin=new Thickness(0,3,7,0)};
-            var image=new Image {Stretch=Stretch.Uniform};
-            var preview=new Button {Content=image,Width=98,Height=74,Padding=new Thickness(3),ToolTip=Path.GetFileName(path),
-                ContextMenu=FileLocationMenu(path),Background=(Brush)FindResource("Pale")};
-            preview.Click+=(_,_)=>PreviewSavedPicture(this,path);
-            cell.Children.Add(preview);
-            var copy=new Button {Content="复制",Style=(Style)FindResource("Plain")};
-            copy.Click+=async (_,_)=>{
-                try
-                {
-                    var bitmap=await Task.Run(()=>ReadPicture(path));
-                    if(token.IsCancellationRequested || !row.IsVisible) return;
-                    Clipboard.SetImage(bitmap); ManualCopy();copiedClip=null;
-                    copy.Content="已复制";
-                }
-                catch(Exception) {copy.Content="复制失败";}
-            };
-            cell.Children.Add(copy);
-            row.Children.Add(cell);
-            try
-            {
-                var thumb=await Task.Run(()=>Thumbnail(path),token);
-                if(token.IsCancellationRequested || row.Parent!=area) return;
-                image.Source=thumb;
-            }
-            catch(OperationCanceledException) {return;}
-            catch(Exception) {preview.Content="查看原图";}
-        }
     }
 }
